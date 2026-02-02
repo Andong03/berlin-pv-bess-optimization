@@ -1,85 +1,46 @@
-from pv_generation import compute_pv_generation
-from load_demand import load_demand_2025
-from load_solar import load_solar_2025
-from load_weather import load_weather_2025
-
-import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
 
-def npv_calculation(
-    pv_generation: pd.DataFrame,
-    demand: pd.DataFrame,
+def compute_npv_from_hourly_df(
+    df: pd.DataFrame,  # needs: cost_baseline_eur, cost_with_pv_eur (hourly, one year)
     *,
-    power_price: float = 0.396,  # EUR/kWh
-    eeg: float = 0.0778,  # EUR/kWh
-    capex: float = 13000.0,  # EUR
-    opex_rate: float = 0.01,  # fraction of capex per year
-    discount_rate: float = 0.0327,  # e.g. KfW interest
+    capex: float = 13000.0,
+    opex_rate: float = 0.01,
+    discount_rate: float = 0.0327,
     years: int = 20,
-) -> pd.DataFrame:
+) -> dict:
 
-    # align on common datetime index (keeps DatetimeIndex)
-    df = pd.concat(
-        [
-            pv_generation[["pv_ac_kw"]].rename(columns={"pv_ac_kw": "pv_kw"}),
-            demand[["load_kw"]],
-        ],
-        axis=1,
-        join="inner",
-    ).sort_index()
+    # annual totals (one representative year)
+    annual_baseline_cost = float(df["cost_baseline_eur"].sum())
+    annual_with_pv_cost = float(df["cost_with_pv_eur"].sum())
 
-    if not isinstance(df.index, pd.DatetimeIndex):
-        raise TypeError("Index must be a pandas DatetimeIndex after joining.")
+    annual_opex = capex * opex_rate
 
-    # fixed price as a column (optional, but convenient)
-    df["price_eur_per_kwh"] = float(power_price)
+    # net savings per year (positive = PV saves money)
+    annual_net_savings = annual_baseline_cost - (annual_with_pv_cost + annual_opex)
 
-    # hourly: kW == kWh per hour
-    df["pv_kwh"] = df["pv_kw"].clip(lower=0)
-    df["load_kwh"] = df["load_kw"].clip(lower=0)
-
-    # (1) baseline cost each hour (no PV)
-    df["cost_baseline_eur"] = df["load_kwh"] * df["price_eur_per_kwh"]
-
-    # (2) import/export (pv - demand)
-    df["net_export_kwh"] = df["pv_kwh"] - df["load_kwh"]
-    df["import_kwh"] = (-df["net_export_kwh"]).clip(lower=0)
-    df["export_kwh"] = (df["net_export_kwh"]).clip(lower=0)
-
-    # (3) cost each hour with PV + export revenue
-    df["cost_with_pv_eur"] = (
-        df["import_kwh"] * df["price_eur_per_kwh"] - df["export_kwh"] * eeg
+    # present value factor sum
+    pv_factor_sum = sum(
+        (1.0 / ((1.0 + discount_rate) ** t)) for t in range(1, years + 1)
     )
 
-    return df[
-        [
-            "price_eur_per_kwh",
-            "cost_baseline_eur",
-            "net_export_kwh",
-            "import_kwh",
-            "export_kwh",
-            "cost_with_pv_eur",
-        ]
-    ]
+    # PV of baseline costs (for comparison)
+    baseline_pv_costs = annual_baseline_cost * pv_factor_sum
 
+    # PV of costs in PV case (grid cost + opex), excluding CAPEX
+    pv_case_pv_costs = (annual_with_pv_cost + annual_opex) * pv_factor_sum
 
-###########################
+    # NPV from investor perspective: -CAPEX + PV(annual savings)
+    npv = -capex + annual_net_savings * pv_factor_sum
 
-if __name__ == "__main__":
-
-    # 1) Inputs laden
-    solar = load_solar_2025("data/produkt_st_stunde_19451231_20251231_03987.txt")
-    weather = load_weather_2025("data/produkt_tu_stunde_20240731_20260131_04300.txt")
-
-    # 2) PV berechnen (DataFrame mit pv_ac_kw etc.)
-    pv = compute_pv_generation(solar, weather)
-
-    # 3) Demand berechnen (DataFrame mit load_kw)
-    demand = load_demand_2025(annual_kwh=3500.0)
-
-    df = npv_calculation(pv, demand)
-
-    print(type(pv.index), pv.index[:3])
-    print(type(demand.index), demand.index[:3])
+    return {
+        "npv_eur": npv,
+        "baseline_pv_costs_eur": baseline_pv_costs,
+        "pv_case_pv_costs_eur": pv_case_pv_costs,
+        "annual_baseline_cost_eur": annual_baseline_cost,
+        "annual_with_pv_cost_eur": annual_with_pv_cost,
+        "annual_opex_eur": annual_opex,
+        "annual_net_savings_eur": annual_net_savings,
+        "years": years,
+        "discount_rate": discount_rate,
+    }

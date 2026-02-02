@@ -14,9 +14,18 @@ def load_solar_2025(path: str) -> pd.DataFrame:
 
     solar = df[["t", "FG_LBERG", "FD_LBERG", "ZENIT"]].set_index("t").sort_index()
 
+    # Zeitzonenprobleme beheben
     solar.index = solar.index.tz_localize(
         "Europe/Berlin", ambiguous="NaT", nonexistent="shift_forward"
     )
+
+    # NaT rauswerfen (falls ambiguous)
+    solar = solar[~solar.index.isna()].sort_index()
+
+    # Falls trotzdem Duplikate übrig bleiben: aggregieren
+    solar = solar.groupby(level=0).mean().sort_index()
+
+    # Zeitzonenprobleme beheben fertig
 
     for c in ["FG_LBERG", "FD_LBERG", "ZENIT"]:
         solar[c] = solar[c].replace([-999, -9999, -1000], pd.NA).astype("Float64")

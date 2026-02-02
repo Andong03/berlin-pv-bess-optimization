@@ -77,7 +77,7 @@ def compute_pv_generation(
         index=pdc.index,
     ).clip(lower=0)
 
-    return pd.DataFrame(
+    out = pd.DataFrame(
         {
             "pv_ac_kw": pac / 1000.0,
             "poa_wm2": poa,
@@ -87,6 +87,11 @@ def compute_pv_generation(
         },
         index=df.index,
     )
+
+    # Duplikate (DST) entfernen/aggregieren -> Index wird eindeutig
+    out = out.groupby(level=0).mean().sort_index()
+
+    return out
 
 
 #################################################
