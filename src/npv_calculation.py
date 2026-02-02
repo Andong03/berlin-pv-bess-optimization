@@ -79,7 +79,7 @@ if __name__ == "__main__":
     # 3) Demand berechnen (DataFrame mit load_kw)
     demand = load_demand_2025(annual_kwh=3500.0)
 
-    # df = npv_calculation(pv, demand)
+    df = npv_calculation(pv, demand)
 
     print(type(pv.index), pv.index[:3])
     print(type(demand.index), demand.index[:3])
