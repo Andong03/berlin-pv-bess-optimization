@@ -10,8 +10,8 @@ def load_demand_2025(
     tz: str = "Europe/Berlin",
 ) -> pd.DataFrame:
     """
-    Returns hourly household load profile for 2025.
-    Output column: load_kw (kW), DatetimeIndex (tz-aware).
+    Returns hourly household demand profile for 2025.
+    Output column: demand_kw (kW), DatetimeIndex (tz-aware).
 
     DST handling:
     - nonexistent="shift_forward" (spring forward)
@@ -34,20 +34,20 @@ def load_demand_2025(
     s15 = s15[~s15.index.isna()].sort_index()
 
     # hourly average power (kW)
-    load_hourly_kw = s15.resample("h").mean()
+    demand = s15.resample("h").mean()
 
     # In case a single hour is missing after DST handling, fill it
-    load_hourly_kw = load_hourly_kw.interpolate(limit=2)
+    demand = demand.interpolate(limit=2)
 
-    return pd.DataFrame({"load_kw": load_hourly_kw})
+    return pd.DataFrame({"demand": demand})
 
 
 if __name__ == "__main__":
     import matplotlib.pyplot as plt
 
     demand = load_demand_2025()
-    demand["load_kw"].plot()
+    demand["demand"].plot()
     plt.show()
 
-    demand.loc["2025-01-13":"2025-01-21", "load_kw"].plot()
+    demand.loc["2025-01-13":"2025-01-21", "demand"].plot()
     plt.show()

@@ -24,13 +24,15 @@ def compute_pv_generation(
     wind_speed_mps: float = 1.0,
 ) -> pd.DataFrame:
     """
-    Returns a DataFrame with pv_ac_kw (kW) and a few helpful intermediate columns.
+    Returns a DataFrame with generation (kW) and a few helpful intermediate columns.
     Uses pvlib PVWatts. DNI is computed robustly to avoid winter spikes.
     """
 
-    df = solar[["global_irr", "diffuse_irr"]].join(weather[["TT_TU"]], how="inner")
+    df = solar[["global_irr", "diffuse_irr"]].join(
+        weather[["temperature"]], how="inner"
+    )
 
-    df = df.rename(columns={"TT_TU": "temp_air_C"})
+    df = df.rename(columns={"temperature": "temp_air_C"})
 
     ghi = df["global_irr"].clip(lower=0)
     dhi = df["diffuse_irr"].clip(lower=0)
@@ -79,7 +81,7 @@ def compute_pv_generation(
 
     out = pd.DataFrame(
         {
-            "pv_ac_kw": pac / 1000.0,
+            "generation": pac / 1000.0,
             "poa_wm2": poa,
             "dni_wm2": dni,
             "temp_air_C": df["temp_air_C"],
@@ -105,12 +107,12 @@ if __name__ == "__main__":
 
     # pv ist dein DataFrame aus der Funktion (Index = DatetimeIndex)
     # 1) Monatlicher Durchschnitt (kW)
-    pv_month = pv["pv_ac_kw"].resample("MS").mean()
+    pv_month = pv["generation"].resample("MS").mean()
 
     # 2) Einzelmonate (alle Stundenwerte)
-    pv_jan = pv.loc["2025-01", "pv_ac_kw"]
-    pv_apr = pv.loc["2025-04", "pv_ac_kw"]
-    pv_jun = pv.loc["2025-06", "pv_ac_kw"]
+    pv_jan = pv.loc["2025-01", "generation"]
+    pv_apr = pv.loc["2025-04", "generation"]
+    pv_jun = pv.loc["2025-06", "generation"]
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 8))
 
@@ -141,10 +143,10 @@ if __name__ == "__main__":
     plt.tight_layout()
     plt.show()
 
-    print(pv["pv_ac_kw"].max())
-    print(pv.loc["2025-01", "pv_ac_kw"].gt(0.1).sum())
+    print(pv["generation"].max())
+    print(pv.loc["2025-01", "generation"].gt(0.1).sum())
 
-    pv.loc["2025-01-13":"2025-01-14", "pv_ac_kw"].plot()
+    pv.loc["2025-01-13":"2025-01-14", "generation"].plot()
     plt.show()
 
     d = solar.loc["2025-01-10":"2025-01-20"]

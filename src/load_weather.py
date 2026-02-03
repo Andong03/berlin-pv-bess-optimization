@@ -1,23 +1,28 @@
 import pandas as pd
 import matplotlib.pyplot as plt
+import numpy as np  # Für NaN handling
 
 
 def load_weather_2025(path: str) -> pd.DataFrame:
-    # Pfad anpassen auf deine Datei im data-Ordner
-
     df_w = pd.read_csv(path, sep=";", skipinitialspace=True)
 
-    # Zeitstempel parsen: YYYYMMDDHH
+    # 1. Zeitstempel parsen
     df_w["t"] = pd.to_datetime(df_w["MESS_DATUM"], format="%Y%m%d%H")
 
-    df_w = df_w[(df_w["t"] >= "2025-01-01") & (df_w["t"] < "2026-01-01")]
+    # 2. WICHTIG: Erst als UTC markieren, dann nach Berlin konvertieren
+    # DWD Rohdaten sind immer UTC!
+    df_w = df_w.set_index("t")
+    df_w.index = df_w.index.tz_localize("UTC").tz_convert("Europe/Berlin")
 
-    # Spalten aufräumen: nur was du brauchst
-    df_w = df_w[["t", "TT_TU"]].set_index("t").sort_index()
+    # 3. Jetzt filtern (nachdem wir korrekte Berliner Zeit haben)
+    df_w = df_w[df_w.index.year == 2025]  # Eleganter als String-Vergleich
 
-    df_w.index = df_w.index.tz_localize(
-        "Europe/Berlin", ambiguous="NaT", nonexistent="shift_forward"
-    )
+    # 4. Spalten umbenennen und aufräumen
+    df_w = df_w.rename(columns={"TT_TU": "temperature"})
+    df_w = df_w[["temperature"]].sort_index()
+
+    # 5. Fehlerwerte (-999) durch NaN ersetzen
+    df_w["temperature"] = df_w["temperature"].replace(-999, np.nan)
 
     return df_w
 
@@ -32,7 +37,7 @@ if __name__ == "__main__":
 
     print(df_w.head(10))
 
-    df_w["TT_TU"].plot()
+    df_w["temperature"].plot()
     plt.xlabel("Time")
     plt.ylabel("Temperature (°C)")
     plt.title("DWD hourly temperature (2025)")

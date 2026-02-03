@@ -25,6 +25,7 @@ BASE = {
     # Paths
     "path_solar": "data/produkt_st_stunde_19451231_20251231_03987.txt",
     "path_weather": "data/produkt_tu_stunde_20240731_20260131_04300.txt",
+    "path_spot_prices": "data/strompreise26stunden.csv",
 }
 
 SCENARIOS = {

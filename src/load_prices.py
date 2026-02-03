@@ -16,6 +16,8 @@ def load_prices_2025(path: str) -> pd.DataFrame:
 
     prices = df[["t", "price_eur_per_kwh"]].set_index("t").sort_index()
 
+    prices = prices.rename(columns={"price_eur_per_kwh": "spotprice"})
+
     return prices
 
 
