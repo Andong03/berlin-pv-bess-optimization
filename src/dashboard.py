@@ -33,7 +33,7 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     # ==========================================================================
     # ZEILE 1 (Spalten 0-2): Kalenderwochen Plots
     # ==========================================================================
-    weeks_to_plot = [8, 30, 43]
+    weeks_to_plot = [6, 33, 45]
 
     for i, week in enumerate(weeks_to_plot):
         ax = axs[0, i]
