@@ -12,11 +12,13 @@ BASE = {
     "ac_kw": 10.0,
     "gamma_pdc": -0.003,
     "wind_speed_mps": 1.0,
+    "degradation": 0.000,  # 0.5% pro Jahr
     # Demand
-    "annual_kwh": 3500.0,
+    "annual_kwh": 7000.0,
     "profile": "h0_dyn",
     # Economics (defaults)
     "power_price_eur_per_kwh": 0.396,  # fixed price scenario
+    "price_escalation": 0.02,
     "eeg_fit_eur_per_kwh": 0.0778,
     "capex_eur": 13000.0,
     "opex_rate": 0.01,
@@ -45,6 +47,16 @@ SCENARIOS = {
     },
     "different interest": {
         "discount_rate": 0.07,
+    },
+    "Balkonkraftwerk": {
+        "discount_rate": 0.05,
+        "tilt_deg": 45,
+        "dc_kwp": 0.3,
+        "ac_kw": 0.3,
+        "annual_kwh": 2000,
+        "eeg_fit_eur_per_kwh": 0.08,
+        "capex_eur": 400,
+        "years": 8,
     },
 }
 

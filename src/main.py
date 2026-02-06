@@ -61,6 +61,7 @@ def main():
     # run one scenario
 
     scenario_name = "S1_fixed_price_no_battery"
+    # scenario_name = "Balkonkraftwerk"
 
     out = run_scenario(scenario_name)
 

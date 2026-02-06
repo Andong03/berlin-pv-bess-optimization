@@ -158,40 +158,73 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     ax_kpi.axis("off")
     ax_kpi.set_title("KPI Results", pad=15, fontsize=12)
 
-    desired_keys = [
-        "Capture Rate",
-        "Self-Consumption Rate",
-        "Self-Sufficiency Index",
-        "LCOE",
+    # Mapping: (Anzeige-Name, Exakter Key im Dictionary)
+    kpi_map = [
+        ("Capture Rate", "Capture Rate"),
+        ("Self-Consumption", "Self-Consumption Rate"),
+        ("Self-Sufficiency", "Self-Sufficiency Index"),
+        ("LCOE", "LCOE (EUR/kWh)"),
+        # NPVs
+        ("NPV (Fixed)", "NPV Fixed (EUR)"),
+        ("NPV (Variable)", "NPV Variable (EUR)"),
+        ("NPV (No Comp)", "NPV No Comp (EUR)"),
+        # ROIs
+        ("ROI (Fixed)", "ROI Fixed (%)"),
+        ("ROI (Variable)", "ROI Variable (%)"),
+        ("ROI (No Comp)", "ROI No Comp (%)"),
     ]
+
     kpi_data = []
 
-    for target in desired_keys:
-        for k, v in kpi_dict.items():
-            key_clean = k.lower().replace("_", " ")
-            target_clean = target.lower()
+    for label, dict_key in kpi_map:
+        # Wert sicher holen (falls Key fehlt, "-" anzeigen)
+        raw_val = kpi_dict.get(dict_key, "-")
 
-            if target_clean.split(" ")[0] in key_clean:
-                if "consumption" in target_clean and "consumption" not in key_clean:
-                    continue
-                if "sufficiency" in target_clean and "sufficiency" not in key_clean:
-                    continue
+        # Schöne Formatierung je nach Typ
+        if isinstance(raw_val, (int, float)):
 
-                kpi_data.append([target, v])
-                break
+            # 1. ROI: Ist schon Prozent (z.B. 15.5), also NICHT mal 100 nehmen
+            if "ROI" in dict_key:
+                val_str = f"{raw_val:.1f} %"
 
+            # 2. Rates & Indizes: Sind Faktoren (z.B. 0.35), also mal 100 nehmen
+            elif "Rate" in dict_key or "Index" in dict_key:
+                val_str = f"{raw_val * 100:.1f} %"
+
+            # 3. NPVs: Währung ohne Nachkommastellen
+            elif "NPV" in dict_key:
+                val_str = f"{raw_val:,.0f} €"
+
+            # 4. Standard (z.B. LCOE): 4 Nachkommastellen
+            else:
+                val_str = f"{raw_val:.4f}"
+        else:
+            val_str = str(raw_val)
+
+        kpi_data.append([label, val_str])
+
+    # Tabelle erstellen
     if kpi_data:
         tbl_kpi = ax_kpi.table(
             cellText=kpi_data,
             colLabels=["Metric", "Value"],
             loc="center",
             cellLoc="center",
-            bbox=[0.1, 0.2, 0.9, 0.6],
+            bbox=[0.1, 0.1, 0.9, 0.8],  # bbox für Platzierung
         )
         tbl_kpi.auto_set_font_size(False)
-        tbl_kpi.set_fontsize(11)
-        for cell in tbl_kpi._cells.values():
-            cell.set_alpha(0)
+        tbl_kpi.set_fontsize(10)
+
+        # Optik: Spaltenbreite anpassen
+        tbl_kpi.auto_set_column_width(col=[0, 1])
+
+        # Styling: Header fett und grau
+        for (row, col), cell in tbl_kpi.get_celld().items():
+            if row == 0:
+                cell.set_text_props(weight="bold")
+                cell.set_facecolor("#e0e0e0")
+            cell.set_edgecolor("black")
+            cell.set_linewidth(0.5)
 
     # Layout Adjustment
     plt.subplots_adjust(

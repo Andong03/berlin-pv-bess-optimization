@@ -1,21 +1,28 @@
 import pandas as pd
 import numpy as np
 
+from npv import calculate_npv
+
+
+# Hilfsfunktion mus den ROI zu berechnen
+def get_roi(npv_value, investment):
+    if investment > 0:
+        return (npv_value / investment) * 100
+    return 0.0
+
 
 def compute_kpi(df_all: pd.DataFrame, config: dict) -> dict:
     """
     Berechnet technische und ökonomische KPIs basierend auf der Config.
 
     Erwartet df_all mit:
-    - 'generation' (PV Erzeugung)
-    - 'demand' (Last)
-    - 'spotprice' (Börsenpreis in EUR/MWh oder EUR/kWh -> wird geprüft)
+    - 'generation' (PV Erzeugung in kWh)
+    - 'demand' (Verbruach in kWh)
+    - 'spotprice' (Börsenpreis in EUR/kWh)
     """
-    # 1. Datenbasis vorbereiten
     # Wir arbeiten auf einer Kopie, um das Original nicht zu verändern
     df = df_all.copy()
 
-    # 2. Energieflüsse berechnen (stündlich)
     # self_consumption: Was zeitgleich erzeugt und verbraucht wird
     df["self_consumption_kw"] = np.minimum(df["generation"], df["demand"])
 
@@ -33,15 +40,8 @@ def compute_kpi(df_all: pd.DataFrame, config: dict) -> dict:
 
     # 4. Ökonomische KPI: Capture Rate
     # Capture Rate = (Marktwert PV / Erzeugung PV) / (Mittlerer Marktwert / Zeit)
-    # Wir müssen prüfen, ob 'spotprice' in EUR/MWh oder EUR/kWh ist.
-    # Üblich bei Spotdaten ist EUR/MWh. Deine Config hat EUR/kWh für Fixpreise,
-    # aber der Dataframe kommt aus 'strompreise26stunden.csv'.
-    # Annahme: Dataframe Spotpreis ist EUR/MWh (Standard).
 
-    spot_price_col = "spotprice"  # oder wie du es im vorherigen Schritt benannt hast
-
-    # Wir rechnen alles temporär in EUR/kWh um für die Berechnung
-    spot_price_kwh = df[spot_price_col]
+    spot_price_kwh = df["spotprice"]
 
     # Marktwert der PV-Erzeugung (Revenue, wenn man alles zum Spotpreis verkaufen würde)
     market_revenue = (df["generation"] * spot_price_kwh).sum()
@@ -63,6 +63,7 @@ def compute_kpi(df_all: pd.DataFrame, config: dict) -> dict:
     capex = config["capex_eur"]
     years = config["years"]
     discount_rate = config["discount_rate"]
+    degradation = config["degradation"]
 
     # Jährliche Betriebskosten (OPEX) als Anteil vom CAPEX
     opex_annual = capex * config["opex_rate"]
@@ -77,11 +78,17 @@ def compute_kpi(df_all: pd.DataFrame, config: dict) -> dict:
     # Gesamtkosten (Barwert) = CAPEX + (OPEX_pro_Jahr * Rentenbarwertfaktor)
     npv_costs = capex + (opex_annual * annuity_factor)
 
-    # Gesamterzeugung (diskontiert) = Jahresertrag * Rentenbarwertfaktor
-    # (Man diskontiert auch die kWh, um den Zeitwert widerzuspiegeln)
-    npv_energy = total_gen * annuity_factor
+    # Berechnung des diskontierten Energieertrags unter Berücksichtigung der Degradation
+    npv_energy = 0
+    for t in range(1, years + 1):
+        # Ertrag im Jahr t (Jahr 1 hat t=1, also keine Degradation im ersten Jahr)
+        yearly_yield = total_gen * ((1 - degradation) ** (t - 1))
+        # Diskontierung des Ertrags
+        npv_energy += yearly_yield / ((1 + discount_rate) ** t)
 
     lcoe = (npv_costs / npv_energy) if npv_energy > 0 else 0
+
+    npv = calculate_npv(df, config)
 
     # 6. Ergebnis Dictionary packen
     return {
@@ -94,6 +101,16 @@ def compute_kpi(df_all: pd.DataFrame, config: dict) -> dict:
         # Econ
         "Capture Rate": round(capture_rate, 4),  # z.B. 0.8900
         "LCOE (EUR/kWh)": round(lcoe, 4),  # z.B. 0.0950
+        # --- Financial Results (NPV Matrix) ---
+        "NPV Fixed (EUR)": round(npv["npv_fixed"], 4),  # EEG / FiT
+        "NPV Variable (EUR)": round(
+            npv["npv_variable"], 4
+        ),  # Spotmarkt (mit Eskalation)
+        "NPV No Comp (EUR)": round(npv["npv_nocomp"], 4),  # Keine Vergütung
+        # --- Financials (Relative ROI in %) ---
+        "ROI Fixed (%)": round(get_roi(npv["npv_fixed"], capex), 1),
+        "ROI Variable (%)": round(get_roi(npv["npv_variable"], capex), 1),
+        "ROI No Comp (%)": round(get_roi(npv["npv_nocomp"], capex), 1),
         # Zusatzinfos (Debugging)
         "Avg Market Price (EUR/kWh)": round(average_market_price, 4),
         "Avg PV Capture Price (EUR/kWh)": round(capture_price, 4),
