@@ -1,3 +1,6 @@
+# src/dashboard.py
+
+import os
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
@@ -6,7 +9,7 @@ import matplotlib.dates as mdates
 
 def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     """
-    Erstellt das Dashboard.
+    Erstellt das Dashboard und speichert es in results/ statt es anzuzeigen.
     Angepasst auf Spaltennamen: 'generation', 'demand', 'spotprice'.
     """
 
@@ -20,15 +23,22 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     eeg_price = config.get("eeg_fit_eur_per_kwh", 0.08)
 
     # Berechnung Self-Consumption falls nicht vorhanden
-    # WICHTIG: Hier nutzen wir jetzt 'generation' und 'demand'
     if "self_consumption" not in df.columns:
         df["self_consumption"] = np.minimum(df["generation"], df["demand"])
 
     # 1. Figure Setup
     fig, axs = plt.subplots(2, 4, figsize=(24, 13), dpi=100)
 
-    scenario_name = config.get("scenario_name", "Szenario Analyse")
-    fig.suptitle(f"Overview: {scenario_name}", fontsize=20, fontweight="bold", y=0.98)
+    # Namen für Titel/Datei aus config holen (fallbacks)
+    hardware_case = config.get("hardware_case", "H")
+    scenario_name = config.get("scenario", config.get("scenario_name", "Scenario"))
+
+    fig.suptitle(
+        f"Overview: {hardware_case} | {scenario_name}",
+        fontsize=20,
+        fontweight="bold",
+        y=0.98,
+    )
 
     # ==========================================================================
     # ZEILE 1 (Spalten 0-2): Kalenderwochen Plots
@@ -44,7 +54,6 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
         if df_week.empty:
             ax.text(0.5, 0.5, f"Keine Daten KW {week}", ha="center")
         else:
-            # Nutzt 'demand' und 'generation'
             ax.fill_between(
                 df_week.index,
                 df_week["demand"],
@@ -64,7 +73,6 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
             ax.set_ylabel("Leistung [kW]", fontsize=10)
             ax.grid(True, linestyle=":", alpha=0.5)
 
-            # Datumsformat kurz: Tag.Monat
             ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
             plt.setp(ax.get_xticklabels(), rotation=45, ha="right", fontsize=9)
 
@@ -79,7 +87,7 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     ax_conf.set_title("Configuration", pad=15, fontsize=12)
 
     conf_data = []
-    ignore_keys = ["path", "profile", "scenario"]
+    ignore_keys = ["path", "profile", "scenario"]  # wie vorher
 
     for k, v in config.items():
         if not any(x in k for x in ignore_keys):
@@ -110,7 +118,6 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     df_monthly = df.resample("ME").sum()
     months = df_monthly.index.strftime("%b")
 
-    # Nutzt 'generation'
     ax_bar.bar(months, df_monthly["generation"], color="#f39c12", alpha=0.7, label="PV")
     ax_bar.set_ylabel("Erzeugung [kWh]", color="#d35400", fontsize=10)
     ax_bar.tick_params(axis="y", labelcolor="#d35400", labelsize=9)
@@ -158,17 +165,14 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     ax_kpi.axis("off")
     ax_kpi.set_title("KPI Results", pad=15, fontsize=12)
 
-    # Mapping: (Anzeige-Name, Exakter Key im Dictionary)
     kpi_map = [
         ("Capture Rate", "Capture Rate"),
         ("Self-Consumption", "Self-Consumption Rate"),
         ("Self-Sufficiency", "Self-Sufficiency Index"),
         ("LCOE", "LCOE (EUR/kWh)"),
-        # NPVs
         ("NPV (Fixed)", "NPV Fixed (EUR)"),
         ("NPV (Variable)", "NPV Variable (EUR)"),
         ("NPV (No Comp)", "NPV No Comp (EUR)"),
-        # ROIs
         ("ROI (Fixed)", "ROI Fixed (%)"),
         ("ROI (Variable)", "ROI Variable (%)"),
         ("ROI (No Comp)", "ROI No Comp (%)"),
@@ -177,25 +181,15 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
     kpi_data = []
 
     for label, dict_key in kpi_map:
-        # Wert sicher holen (falls Key fehlt, "-" anzeigen)
         raw_val = kpi_dict.get(dict_key, "-")
 
-        # Schöne Formatierung je nach Typ
         if isinstance(raw_val, (int, float)):
-
-            # 1. ROI: Ist schon Prozent (z.B. 15.5), also NICHT mal 100 nehmen
             if "ROI" in dict_key:
                 val_str = f"{raw_val:.1f} %"
-
-            # 2. Rates & Indizes: Sind Faktoren (z.B. 0.35), also mal 100 nehmen
             elif "Rate" in dict_key or "Index" in dict_key:
                 val_str = f"{raw_val * 100:.1f} %"
-
-            # 3. NPVs: Währung ohne Nachkommastellen
             elif "NPV" in dict_key:
                 val_str = f"{raw_val:,.0f} €"
-
-            # 4. Standard (z.B. LCOE): 4 Nachkommastellen
             else:
                 val_str = f"{raw_val:.4f}"
         else:
@@ -203,22 +197,18 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
 
         kpi_data.append([label, val_str])
 
-    # Tabelle erstellen
     if kpi_data:
         tbl_kpi = ax_kpi.table(
             cellText=kpi_data,
             colLabels=["Metric", "Value"],
             loc="center",
             cellLoc="center",
-            bbox=[0.1, 0.1, 0.9, 0.8],  # bbox für Platzierung
+            bbox=[0.1, 0.1, 0.9, 0.8],
         )
         tbl_kpi.auto_set_font_size(False)
         tbl_kpi.set_fontsize(10)
-
-        # Optik: Spaltenbreite anpassen
         tbl_kpi.auto_set_column_width(col=[0, 1])
 
-        # Styling: Header fett und grau
         for (row, col), cell in tbl_kpi.get_celld().items():
             if row == 0:
                 cell.set_text_props(weight="bold")
@@ -231,4 +221,17 @@ def create_overview(df_all: pd.DataFrame, config: dict, kpi_dict: dict):
         left=0.05, right=0.95, top=0.92, bottom=0.08, wspace=0.3, hspace=0.45
     )
 
-    plt.show()
+    # --- SAVE INSTEAD OF SHOW ---
+    os.makedirs("results", exist_ok=True)
+
+    def _safe(s: str) -> str:
+        s = str(s)
+        for ch in [" ", "/", "\\", ":", ";", ",", "|"]:
+            s = s.replace(ch, "_")
+        return s
+
+    fname = f"dashboard_{_safe(hardware_case)}__{_safe(scenario_name)}.png"
+    outpath = os.path.join("results", fname)
+
+    fig.savefig(outpath, dpi=200, bbox_inches="tight")
+    plt.close(fig)  # prevent windows popping up + memory growth

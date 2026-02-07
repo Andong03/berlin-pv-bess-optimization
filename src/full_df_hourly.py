@@ -10,40 +10,40 @@ def build_df_hourly(
     df_d = demand.copy()
     df_g = generation.copy()
 
-    # 2. Zeitzonen & Duplikate bereinigen
+    names = {0: "Price", 1: "Demand", 2: "Gen"}
     clean_dfs = []
 
-    # Wir iterieren durch alle drei DFs, um sie identisch zu behandeln
-    for df in [df_p, df_d, df_g]:
-
-        # A) Zeitzone fixen
+    # 2. Zeitzonen, Duplikate & Lücken bereinigen
+    for i, df in enumerate([df_p, df_d, df_g]):
+        # A) Zeitzone
         if df.index.tz is None:
-            # Annahme: Rohdaten sind UTC
             df.index = df.index.tz_localize("UTC").tz_convert("Europe/Berlin")
         else:
             df.index = df.index.tz_convert("Europe/Berlin")
 
-        # B) Nur numerische Spalten behalten (verhindert Fehler beim Mean)
-        df = df.select_dtypes(include="number")
+        # B) Nur numerisch & Resampling (1h)
+        df = df.select_dtypes(include="number").resample("1h").mean()
 
-        # Falls durch Zeitumstellung zwei 02:00 Werte existieren, werden sie gemittelt.
-        df = df.resample("1h").mean()
+        # C) Kurzes Reporting & Interpolation
+        for col in df.columns:
+            missing_count = df[col].isna().sum()
+            if missing_count > 0:
+                # Interpolation wird immer durchgeführt für die Datenintegrität
+                df[col] = df[col].interpolate(method="linear", limit_direction="both")
 
-        # Sicherheitsnetz: Falls resample versagt (selten), erzwingen wir Einzigartigkeit
-        if df.index.duplicated().any():
-            print("Warnung: Duplikate gefunden und entfernt!")
-            df = df.groupby(level=0).mean()
+                # Ausgabe nur, wenn es mehr als 2 Werte sind (> 2)
+                if missing_count > 2:
+                    print(
+                        f"-> {names[i]} ('{col}'): {missing_count} gaps interpolated."
+                    )
 
         clean_dfs.append(df)
 
-    # Entpacken der bereinigten DFs
+    # 3. Zusammenfügen
     df_p, df_d, df_g = clean_dfs
-
-    # 3. Zusammenfügen (jetzt sicher, da Indizes unique sind)
     df_all = pd.concat([df_p, df_d, df_g], axis=1, join="inner")
 
-    # 5. Aufräumen (Hilfsspalten löschen)
-    # Entfernt poa, dni, temps etc., falls sie noch da sind
+    # 4. Spalten-Cleanup
     cols_to_drop = [
         "poa_wm2",
         "dni_wm2",
@@ -54,8 +54,6 @@ def build_df_hourly(
         "ghi",
         "dhi",
     ]
-    # intersection prüft erst, was wirklich da ist, um Fehler zu vermeiden
-    cols_present = df_all.columns.intersection(cols_to_drop)
-    df_all = df_all.drop(columns=cols_present)
+    df_all = df_all.drop(columns=df_all.columns.intersection(cols_to_drop))
 
-    return df_all
+    return df_all.fillna(0.0)
