@@ -1,7 +1,7 @@
 # src/config.py
 
 # --- Hardware / system cases (what is installed) ---
-HARDWARE_CASES = {
+TECHNICAL_CASES = {
     # Household only (no PV, no battery)
     "H": {
         "pv_enabled": False,  # no pv
@@ -112,18 +112,18 @@ SCENARIOS = {
 
 
 def get_config(hardware_case: str, scenario: str) -> dict:
-    if hardware_case not in HARDWARE_CASES:
+    if hardware_case not in TECHNICAL_CASES:
         raise KeyError(
-            f"Unknown hardware_case '{hardware_case}'. Available: {list(HARDWARE_CASES)}"
+            f"Unknown hardware_case '{hardware_case}'. Available: {list(TECHNICAL_CASES)}"
         )
     if scenario not in SCENARIOS:
         raise KeyError(f"Unknown scenario '{scenario}'. Available: {list(SCENARIOS)}")
 
     # Base is household only (H)
-    cfg = HARDWARE_CASES["H"].copy()
+    cfg = TECHNICAL_CASES["H"].copy()
 
     # Apply hardware case overrides (H, H-PV, H-PV-B, ...)
-    cfg.update(HARDWARE_CASES[hardware_case])
+    cfg.update(TECHNICAL_CASES[hardware_case])
 
     # Apply scenario overrides
     cfg.update(SCENARIOS[scenario])

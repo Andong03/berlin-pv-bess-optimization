@@ -11,7 +11,7 @@ from load_prices import load_prices_2025
 from battery_optimization import run_optimization_scenarios
 from kpi_bat import compute_kpi_scenarios_battery
 from visualisation_bat_opt import create_battery_overview
-from test import testing
+from test_functions import testing, analyze_arbitrage_opportunities
 
 
 import config as cfgmod
@@ -61,6 +61,7 @@ def run_scenario(hardware_case: str, scenario: str) -> dict:
         kpi = compute_kpi_scenarios_battery(df_all, cfg)
         create_battery_overview(df_all, kpi, cfg)
         testing(df_all, cfg)
+        analyze_arbitrage_opportunities(df_all["spot"], cfg)
     else:
         kpi = compute_kpi(df_all, cfg)
         create_overview(df_all, cfg, kpi)

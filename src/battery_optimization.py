@@ -32,10 +32,10 @@ def run_optimization_scenarios(
     # 2. Loop through scenarios
     scenarios = {"fixed": vec_fixed, "spot": vec_spot, "zero": vec_zero}
 
-    print(f"\n--- Starting Optimization for {len(scenarios)} Scenarios ---")
+    # print(f"\n--- Starting Optimization for {len(scenarios)} Scenarios ---")
 
     for name, price_vec in scenarios.items():
-        print(f"Running scenario: '{name}'...")
+        # print(f"Running scenario: '{name}'...")
         # Call the main function with the specific price vector
         df_res = optimize_battery_dispatch(
             df_all, config, export_price_vector=price_vec
@@ -190,7 +190,7 @@ def optimize_battery_dispatch(
     res = solver.solve(m, tee=bool(config.get("solver_tee", False)))
 
     status = res.solver.termination_condition
-    print(f"-> Solver Status: {status}")  # Kurze Status-Ausgabe
+    print(f"Solver Status: {status}")  # Kurze Status-Ausgabe
 
     # -------------------------------------------------------------------------
     # 6) Extract results
