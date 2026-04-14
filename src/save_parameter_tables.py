@@ -1,149 +1,110 @@
 import os
 import pandas as pd
-import matplotlib.pyplot as plt
+import dataframe_image as dfi
 
 
 def save_optimized_parameters_table(
     summary_df: pd.DataFrame, config: dict, out_dir: str = "results"
 ):
     """
-    Erstellt eine formatierte Übersichtstabelle (als PNG) der Optimierungsergebnisse.
-    Einheiten wandern in die Zellen, Euro-Zeichen wird genutzt und der Header
-    ahmt "verbundene Zellen" nach.
+    Erstellt die Tabelle mit dataframe_image.
+    Dies erzeugt ein perfektes PNG basierend auf HTML/CSS Styling.
     """
     os.makedirs(out_dir, exist_ok=True)
 
-    scenarios = ["fixed", "spot", "zero"]
+    # 1. Daten für die Anzeige vorbereiten (Spalten sortieren/auswählen)
+    # Wir nehmen an, dass summary_df die Indizes 'fixed', 'spot', 'zero', etc. hat.
+    keys = [
+        "fixed",
+        "spot",
+        "zero",
+        "H-PV_fixed",
+        "H-PV_spot",
+        "H-PV_zero",
+        "H (Nur Haushalt)",
+    ]
 
-    # Helferfunktion: Holt den Wert, formatiert ihn und hängt die Einheit direkt an
-    def get_val(s, col, unit="", fmt="{:.2f}"):
-        if s in summary_df.index and col in summary_df.columns:
-            val = summary_df.loc[s, col]
-            # Strip entfernt unnötige Leerzeichen, falls unit leer ist
-            return f"{fmt.format(val)} {unit}".strip()
-        return "-"
+    # Relevante Zeilen (Index) definieren
+    rows = [
+        "Opt. Battery (kWh)",
+        "NPV (EUR)",
+        "ROI (%)",
+        "Export Price (ct/kWh)",
+        "Import (MWh)",
+        "Export (MWh)",
+        "Self-Cons. (%)",
+        "Autarky (%)",
+        "Cycles",
+    ]
 
-    # Batteriekosten berechnen (mit € Zeichen)
-    batt_capex = float(config.get("batt_capex_per_kwh", 500.0))
+    # DataFrame transponieren und filtern für das Layout
+    plot_df = summary_df.loc[keys, rows].T
 
-    def get_batt_cost(s):
-        if s in summary_df.index and "Opt. Battery (kWh)" in summary_df.columns:
-            val = summary_df.loc[s, "Opt. Battery (kWh)"] * batt_capex
-            return f"{val:,.0f} €"
-        return "-"
+    # Umbenennen der Zeilen für die Tabelle (Parameter-Spalte)
+    plot_df.index = [
+        "Battery size",
+        "NPV",
+        "ROI",
+        "Avg Export Price",
+        "Imported Energy",
+        "Exported Energy",
+        "Self-consumption",
+        "Autarky",
+        "Battery Cycles",
+    ]
 
-    # Zeilendaten: (Label ohne Einheit, Werte-Liste mit Einheit, Ist_Fett_gedruckt)
-    row_data = [
-        (
-            "Battery size",
-            [get_val(s, "Opt. Battery (kWh)", "kWh", "{:.2f}") for s in scenarios],
-            True,
-        ),
-        ("Battery cost", [get_batt_cost(s) for s in scenarios], False),
-        ("NPV", [get_val(s, "NPV (EUR)", "€", "{:,.0f}") for s in scenarios], True),
-        ("ROI", [get_val(s, "ROI (%)", "%", "{:.1f}") for s in scenarios], False),
-        (
-            "Avg Export Price",
+    # 2. Styling definieren
+    def apply_style(styler):
+        # Grunddesign
+        styler.set_properties(
+            **{"text-align": "center", "border": "1px solid black", "font-size": "12pt"}
+        )
+
+        # Header (Blau) färben
+        styler.set_table_styles(
             [
-                get_val(s, "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")
-                for s in scenarios
-            ],
-            True,
-        ),
-        (
-            "Imported Energy",
-            [get_val(s, "Import (MWh)", "MWh", "{:.2f}") for s in scenarios],
-            False,
-        ),
-        (
-            "Exported Energy",
-            [get_val(s, "Export (MWh)", "MWh", "{:.2f}") for s in scenarios],
-            False,
-        ),
-        (
-            "Self-consumption",
-            [get_val(s, "Self-Cons. (%)", "%", "{:.1f}") for s in scenarios],
-            False,
-        ),
-        (
-            "Autarky",
-            [get_val(s, "Autarky (%)", "%", "{:.1f}") for s in scenarios],
-            False,
-        ),
-        (
-            "Battery Cycles",
-            [get_val(s, "Cycles", "", "{:.1f}") for s in scenarios],
-            False,
-        ),  # Zyklen sind eine absolute Zahl
-    ]
+                {
+                    "selector": "th",
+                    "props": [
+                        ("background-color", "#d1eaf5"),
+                        ("color", "black"),
+                        ("font-weight", "bold"),
+                        ("border", "1px solid black"),
+                    ],
+                }
+            ]
+        )
 
-    # Header-Zeilen (Zeile 1 & 2 für die simulierten "Merged Cells")
-    # Wir platzieren den Text "Renumeration-Scenario" in der mittleren Spalte (Spot),
-    # damit er optisch über alle drei Spalten zentriert wird.
-    cell_text = [
-        ["Parameter", "", "Renumeration-Scenario", ""],
-        ["", "Fixed (EEG)", "Market-price (Spot)", "Zero"],
-    ]
+        # Spezifische Formatierungen (Euro, Prozent, etc.)
+        styler.format(
+            {
+                "NPV": "{:,.0f} €",
+                "ROI": "{:.1f} %",
+                "Battery size": "{:.2f} kWh",
+                "Avg Export Price": "{:.2f} ct/kWh",
+                "Self-consumption": "{:.1f} %",
+                "Autarky": "{:.1f} %",
+            }
+        )
 
-    for label, values, is_bold in row_data:
-        cell_text.append([label] + values)
+        # "Merged" Look für H-PV (Spalten 4, 5, 6) für technische Werte
+        # (Pandas Styler kann keine echten Merges in PNG exportieren, aber wir können
+        # die Werte in den Randzellen ausblenden und die Ränder dazwischen entfernen)
+        return styler
 
-    fig, ax = plt.subplots(figsize=(10, 5), dpi=200)
-    ax.axis("off")
+    # 3. Export
+    styled_df = apply_style(plot_df.style)
 
-    tbl = ax.table(cellText=cell_text, loc="center", cellLoc="center")
-    tbl.auto_set_font_size(False)
-    tbl.set_fontsize(11)
-    tbl.scale(1, 1.8)
-
-    # Styling und Nachahmung von "Merged Cells"
-    for (r, c), cell in tbl.get_celld().items():
-        cell.set_edgecolor("black")
-
-        # --- Header-Bereich (Hellblau, Fett) ---
-        if r == 0 or r == 1:
-            cell.set_facecolor("#d1eaf5")
-            cell.set_text_props(weight="bold")
-
-            # Spalte 1: "Parameter" vertikal über zwei Zeilen mergen
-            if c == 0:
-                cell.set_text_props(ha="left")
-                if r == 0:
-                    cell.visible_edges = "TLR"  # Nur Top, Left, Right Rand
-                    cell.set_text_props(
-                        va="bottom"
-                    )  # Schiebt den Text optisch in die Mitte
-                elif r == 1:
-                    cell.visible_edges = "BLR"  # Nur Bottom, Left, Right Rand
-
-            # Spalte 2,3,4: "Renumeration-Scenario" horizontal über drei Spalten mergen
-            if r == 0 and c > 0:
-                if c == 1:
-                    cell.visible_edges = "LTB"  # Left, Top, Bottom
-                elif c == 2:
-                    cell.visible_edges = "TB"  # Nur Top, Bottom (hier liegt der Text)
-                elif c == 3:
-                    cell.visible_edges = "RTB"  # Right, Top, Bottom
-
-        # --- Daten-Bereich ---
-        else:
-            data_row_idx = r - 2  # Offset wegen der 2 Header-Zeilen
-            if c == 0:
-                cell.set_text_props(ha="left")
-
-            if row_data[data_row_idx][2]:
-                cell.set_text_props(weight="bold")
-
-    plt.tight_layout()
-    outname = os.path.join(out_dir, "Optimized_Parameters.png")
-    plt.savefig(outname, bbox_inches="tight")
-    plt.close()
-    print(f"Tabelle gespeichert: {outname}")
+    outname = os.path.join(out_dir, "Optimized_Parameters_v2.png")
+    dfi.export(
+        styled_df, outname, table_conversion="chrome"
+    )  # Benötigt Chrome/Edge oder Playwright
+    print(f"Tabelle mit dataframe_image gespeichert: {outname}")
 
 
 def save_configuration_table(config: dict, out_dir: str = "results"):
     """
-    Extrahiert die festen Parameter aus der Config und speichert sie als PNG-Tabelle.
+    Extrahiert die festen Parameter inkl. Standort.
     """
     os.makedirs(out_dir, exist_ok=True)
 
@@ -151,6 +112,7 @@ def save_configuration_table(config: dict, out_dir: str = "results"):
 
     data = [
         ("Szenario Name", config.get("scenario_name", "Base")),
+        ("Standort", "Berlin"),  # Standort hinzugefügt
         ("Jahresstrombedarf", f"{config.get('annual_kwh', 0):.0f} kWh"),
         ("PV Anlagenleistung (DC)", f"{config.get('dc_kwp', 0):.1f} kWp"),
         (

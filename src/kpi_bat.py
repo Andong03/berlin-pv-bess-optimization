@@ -6,7 +6,7 @@ def compute_kpi_scenarios_battery(
     results_dict: dict[str, pd.DataFrame], config: dict
 ) -> pd.DataFrame:
     """
-    Wrapper: Nimmt das Dictionary mit den 3 Szenarien (Fixed, Spot, Zero),
+    Wrapper: Nimmt das Dictionary mit den 3 Technical Cases (Fixed, Spot, Zero),
     berechnet für jedes die KPIs und gibt eine Vergleichstabelle zurück.
     """
     summary_list = []
@@ -20,9 +20,9 @@ def compute_kpi_scenarios_battery(
     # Umwandlung in ein schönes DataFrame für Plots/Excel
     df_summary = pd.DataFrame(summary_list)
 
-    # Setzt das Szenario als Index (sieht besser aus bei der Ausgabe)
-    if "Scenario" in df_summary.columns:
-        df_summary.set_index("Scenario", inplace=True)
+    # Setzt den Technical Case als Index (sieht besser aus bei der Ausgabe)
+    if "Technical Case" in df_summary.columns:
+        df_summary.set_index("Technical Case", inplace=True)
 
     return df_summary
 
@@ -140,7 +140,7 @@ def compute_kpi_battery(df_all: pd.DataFrame, config: dict, label: str = None) -
 
     # Return Dictionary
     return {
-        "Scenario": label if label else config.get("scenario", "Unknown"),
+        "Technical Case": label if label else config.get("scenario", "Unknown"),
         # --- ÄNDERUNG 3: Gewählte Batteriegröße im Output anzeigen ---
         "Opt. Battery (kWh)": round(E_max, 2),
         # Physical
