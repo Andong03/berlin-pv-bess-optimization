@@ -76,6 +76,11 @@ TECHNICAL_CASES = {
         "lambda_peak_eur_per_kw": 0.0,
         "lambda_ramp_eur_per_kw": 0.0,
         "grid_power_limit_kw": 30,
+        # Battery economics for size optimization
+        "batt_capex_per_kwh": 500.0,  # Anschaffungskosten pro kWh (Beispiel: 500€)
+        "batt_lifetime_years": 10.0,  # Erwartete Lebensdauer der Batterie
+        "max_batt_limit_kwh": 20.0,  # Obergrenze für die Optimierung (damit er nicht unendlich baut)
+        "batt_soc0_frac": 0.0,  # Start-SoC als Anteil von E_max (0.0 = leer)
         # Solver config (optional)
         "lp_solver": "highs",
         "solver_tee": False,

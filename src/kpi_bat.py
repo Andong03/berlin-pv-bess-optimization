@@ -54,7 +54,13 @@ def compute_kpi_battery(df_all: pd.DataFrame, config: dict, label: str = None) -
     # 2. Battery Metrics
     # Throughput als Summe (Rein + Raus)
     throughput = (df["batt_charge"] + df["batt_discharge"]).sum()
-    E_max = float(config["batt_E_max_kwh"])
+
+    # --- ÄNDERUNG 1: Dynamische Kapazität auslesen ---
+    if "optimized_E_max" in df.columns:
+        E_max = float(df["optimized_E_max"].iloc[0])
+    else:
+        E_max = float(config.get("batt_E_max_kwh", 0.0))
+
     # Zyklen: (Gesamtumsatz / 2) / Kapazität -> Ein Vollzyklus = 1x laden + 1x entladen
     eq_cycles = (throughput / (2 * E_max)) if E_max > 0 else 0.0
     soc_pct = (df["soc"] / E_max) * 100.0 if E_max > 0 else df["soc"] * 0.0
@@ -79,7 +85,11 @@ def compute_kpi_battery(df_all: pd.DataFrame, config: dict, label: str = None) -
     system_capture_price = (realized_revenue / grid_export) if grid_export > 0 else 0.0
 
     # 4. Financials (NPV & LCOE)
-    capex = float(config["capex_eur"])
+    # --- ÄNDERUNG 2: Batterie-Investitionskosten zum CAPEX addieren ---
+    base_capex = float(config.get("capex_eur", 0.0))
+    batt_capex = E_max * float(config.get("batt_capex_per_kwh", 500.0))
+    capex = base_capex + batt_capex
+
     years = int(config["years"])
     r = float(config["discount_rate"])
     degradation = float(config["degradation"])
@@ -131,6 +141,8 @@ def compute_kpi_battery(df_all: pd.DataFrame, config: dict, label: str = None) -
     # Return Dictionary
     return {
         "Scenario": label if label else config.get("scenario", "Unknown"),
+        # --- ÄNDERUNG 3: Gewählte Batteriegröße im Output anzeigen ---
+        "Opt. Battery (kWh)": round(E_max, 2),
         # Physical
         "Gen (MWh)": round(total_gen / 1000, 2),
         "Load (MWh)": round(total_demand / 1000, 2),

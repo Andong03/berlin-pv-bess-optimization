@@ -12,7 +12,12 @@ from battery_optimization import run_optimization_scenarios
 from kpi_bat import compute_kpi_scenarios_battery
 from visualisation_bat_opt import create_battery_overview
 from test_functions import testing, analyze_arbitrage_opportunities
-
+from calli_prices import get_caiso_data, plot_prices
+from battery_optimization2 import run_optimization_scenarios2
+from save_parameter_tables import (
+    save_optimized_parameters_table,
+    save_configuration_table,
+)
 
 import config as cfgmod
 import matplotlib.pyplot as plt
@@ -57,7 +62,7 @@ def run_scenario(hardware_case: str, scenario: str) -> dict:
     df_all = build_df_hourly(spotprice, demand, generation)
 
     if cfg.get("battery_enabled", False):
-        df_all = run_optimization_scenarios(df_all, cfg)
+        df_all = run_optimization_scenarios2(df_all, cfg)
         kpi = compute_kpi_scenarios_battery(df_all, cfg)
         create_battery_overview(df_all, kpi, cfg)
         testing(df_all, cfg)
@@ -65,6 +70,9 @@ def run_scenario(hardware_case: str, scenario: str) -> dict:
     else:
         kpi = compute_kpi(df_all, cfg)
         create_overview(df_all, cfg, kpi)
+
+    save_configuration_table(cfg)
+    save_optimized_parameters_table(kpi, cfg)
 
     out = {
         "scenario": scenario,
@@ -91,6 +99,23 @@ def main():
 
     t1 = time.perf_counter()  # Ende
     print(f"=== Runtime: {t1 - t0:.3f} s")
+
+    # # TESTEINNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN
+    # # Parameter
+    # target_year = 2024
+    # node = "DLAP_PGAE-APND"
+
+    # # 1. Daten holen
+    # df_prices = get_caiso_data(target_year, node)
+
+    # # 2. CSV Export
+    # output_file = f"caiso_prices_{node}_{target_year}.csv"
+    # df_prices.to_csv(output_file, index=False)
+    # print(f"Daten in {output_file} gespeichert.")
+
+    # 3. Visualisierung aufrufen
+    # plot_prices(df_prices, node)
+    ###################################################
 
 
 if __name__ == "__main__":
