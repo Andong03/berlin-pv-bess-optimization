@@ -7,7 +7,7 @@ BASE_CONFIG = {
     "lon": 13.4050,
     "tz": "Europe/Berlin",
     # Demand
-    "annual_kwh": 7000.0,
+    "annual_kwh": 3500.0,
     "profile": "h0_dyn",
     # PV system (wird in 'H' ignoriert)
     "tilt_deg": 30.0,
