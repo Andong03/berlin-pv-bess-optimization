@@ -1,8 +1,4 @@
 # src/pv_generation.py
-
-from load_solar import load_solar_2025
-from load_weather import load_weather_2025
-
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt

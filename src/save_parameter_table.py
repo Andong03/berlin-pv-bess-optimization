@@ -2,15 +2,16 @@ import os
 import pandas as pd
 
 
-def save_optimized_parameters_table(
+def save_combined_results_table(
     summary_df: pd.DataFrame, config: dict, out_dir: str = "results"
 ):
     """
-    Erstellt die finale Tabelle als HTML mit echtem Colspan/Rowspan.
-    Optimiert für Word-Export und professionelle Darstellung.
+    Erstellt eine kombinierte HTML-Datei, die sowohl die optimierten Parameter
+    als auch die Konfiguration enthält.
     """
     os.makedirs(out_dir, exist_ok=True)
 
+    # --- Helfer für die erste Tabelle ---
     def get_val(s_key, col, unit="", fmt="{:.2f}"):
         if s_key in summary_df.index and col in summary_df.columns:
             val = summary_df.loc[s_key, col]
@@ -29,19 +30,56 @@ def save_optimized_parameters_table(
             return f"{val * batt_capex:,.0f} &euro;"
         return "-"
 
+    # --- Daten für die zweite Tabelle (Konfiguration) vorbereiten ---
+    # Das Jahr wird hier als erste Zeile hinzugefügt
+    config_data = [
+        ("Betrachtungsjahr", str(config.get("year", "N/A"))),
+        ("Szenario Name", config.get("scenario_name", "Base")),
+        ("Standort", "Berlin"),
+        ("Jahresstrombedarf", f"{config.get('annual_kwh', 0):.0f} kWh"),
+        ("PV Anlagenleistung (DC)", f"{config.get('dc_kwp', 0):.1f} kWp"),
+        (
+            "PV Neigung / Azimut",
+            f"{config.get('tilt_deg', 0)}&deg; / {config.get('azimuth_deg', 0)}&deg;",
+        ),
+        ("Investitionskosten PV", f"{config.get('capex_eur', 0):,.0f} &euro;"),
+        (
+            "Spezifische Batteriekosten",
+            f"{config.get('batt_capex_per_kwh', 500):.0f} &euro;/kWh",
+        ),
+        ("Netzanschlussleistung", f"{config.get('grid_power_limit_kw', 30):.1f} kW"),
+        (
+            "Strombezugspreis (fix)",
+            f"{config.get('power_price_eur_per_kwh', 0)*100:.1f} ct/kWh",
+        ),
+        (
+            "Einspeisevergütung (EEG)",
+            f"{config.get('feed_in_price_eur_per_kwh', 0)*100:.2f} ct/kWh",
+        ),
+        ("Kalkulationszinssatz", f"{config.get('discount_rate', 0)*100:.2f} %"),
+        ("Betrachtungszeitraum", f"{config.get('years', 20)} Jahre"),
+        ("LP Solver", str(config.get("lp_solver", "highs")).upper()),
+    ]
+
+    config_rows_html = ""
+    for k, v in config_data:
+        config_rows_html += f"<tr><th class='text-left bg-gray'>{k}</th><td class='text-left'>{v}</td></tr>\n"
+
+    # --- HTML Struktur ---
     html_content = f"""
     <!DOCTYPE html>
     <html>
     <head>
     <meta charset="utf-8">
     <style>
-        body {{ font-family: Arial, sans-serif; background-color: white; }}
+        body {{ font-family: Arial, sans-serif; background-color: white; padding: 20px; }}
         table {{
             border-collapse: collapse;
             width: 100%;
             max-width: 1300px;
             color: black;
             font-size: 14px;
+            margin-bottom: 50px;
         }}
         th, td {{
             border: 1px solid black;
@@ -49,15 +87,18 @@ def save_optimized_parameters_table(
             text-align: center;
         }}
         .bg-blue {{ background-color: #d1eaf5; }}
+        .bg-gray {{ background-color: #eaeaea; }}
         .text-left {{ text-align: left; }}
         .font-bold {{ font-weight: bold; }}
         .font-normal {{ font-weight: normal; }}
         .border-thick-bottom {{ border-bottom: 3px solid black; }}
         .border-thick-top {{ border-top: 3px solid black; }}
+        h2 {{ font-family: Arial, sans-serif; color: #333; }}
     </style>
     </head>
     <body>
 
+    <h2>Optimierte Systemparameter</h2>
     <table>
         <thead>
             <tr>
@@ -170,67 +211,9 @@ def save_optimized_parameters_table(
         </tbody>
     </table>
 
-    </body>
-    </html>
-    """
-
-    outname = os.path.join(out_dir, "Optimized_Parameters.html")
-    with open(outname, "w", encoding="utf-8") as f:
-        f.write(html_content)
-
-
-def save_configuration_table(config: dict, out_dir: str = "results"):
-    os.makedirs(out_dir, exist_ok=True)
-
-    data = [
-        ("Szenario Name", config.get("scenario_name", "Base")),
-        ("Standort", "Berlin"),
-        ("Jahresstrombedarf", f"{config.get('annual_kwh', 0):.0f} kWh"),
-        ("PV Anlagenleistung (DC)", f"{config.get('dc_kwp', 0):.1f} kWp"),
-        (
-            "PV Neigung / Azimut",
-            f"{config.get('tilt_deg', 0)}&deg; / {config.get('azimuth_deg', 0)}&deg;",
-        ),
-        ("Investitionskosten PV", f"{config.get('capex_eur', 0):,.0f} &euro;"),
-        (
-            "Spezifische Batteriekosten",
-            f"{config.get('batt_capex_per_kwh', 500):.0f} &euro;/kWh",
-        ),
-        ("Netzanschlussleistung", f"{config.get('grid_power_limit_kw', 30):.1f} kW"),
-        (
-            "Strombezugspreis (fix)",
-            f"{config.get('power_price_eur_per_kwh', 0)*100:.1f} ct/kWh",
-        ),
-        (
-            "Einspeisevergütung (EEG)",
-            f"{config.get('feed_in_price_eur_per_kwh', 0)*100:.2f} ct/kWh",
-        ),
-        ("Kalkulationszinssatz", f"{config.get('discount_rate', 0)*100:.2f} %"),
-        ("Betrachtungszeitraum", f"{config.get('years', 20)} Jahre"),
-        ("LP Solver", str(config.get("lp_solver", "highs")).upper()),
-    ]
-
-    rows_html = ""
-    for k, v in data:
-        rows_html += (
-            f"<tr><th class='text-left'>{k}</th><td class='text-left'>{v}</td></tr>\n"
-        )
-
-    html_content = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <meta charset="utf-8">
-    <style>
-        body {{ font-family: Arial, sans-serif; }}
-        table {{ border-collapse: collapse; width: 100%; max-width: 600px; color: black; font-size: 14px; }}
-        th, td {{ border: 1px solid black; padding: 8px 12px; }}
-        .bg-gray {{ background-color: #eaeaea; }}
-        .text-left {{ text-align: left; }}
-    </style>
-    </head>
-    <body>
-    <table>
+    <br>
+    <h2>Systemkonfiguration</h2>
+    <table style="max-width: 600px;">
         <thead>
             <tr>
                 <th class="bg-gray text-center">Parameter</th>
@@ -238,13 +221,15 @@ def save_configuration_table(config: dict, out_dir: str = "results"):
             </tr>
         </thead>
         <tbody>
-            {rows_html}
+            {config_rows_html}
         </tbody>
     </table>
+
     </body>
     </html>
     """
 
-    outname = os.path.join(out_dir, "Fixed_Configuration.html")
+    outname = os.path.join(out_dir, "Summary_Results_and_Config.html")
     with open(outname, "w", encoding="utf-8") as f:
         f.write(html_content)
+    print(f"Kombinierte Tabelle gespeichert unter: {outname}")

@@ -2,12 +2,9 @@
 
 # --- BASE CONFIGURATION (Die "Maximale" Ausstattung) ---
 BASE_CONFIG = {
-    # Location
-    "lat": 52.5200,
-    "lon": 13.4050,
-    "tz": "Europe/Berlin",
+    "year": 2023,
     # Demand
-    "annual_kwh": 3500.0,
+    "annual_kwh": 7000.0,
     "profile": "h0_dyn",
     # PV system (wird in 'H' ignoriert)
     "tilt_deg": 30.0,
@@ -38,10 +35,6 @@ BASE_CONFIG = {
     # Solver
     "lp_solver": "highs",
     "solver_tee": False,
-    # Paths
-    "path_solar": "data/produkt_st_stunde_19451231_20251231_03987.txt",
-    "path_weather": "data/produkt_tu_stunde_20240731_20260131_04300.txt",
-    "path_spot_prices": "data/strompreise26stunden.csv",
 }
 
 # --- SCENARIOS (Überschreiben nur das, was abweicht) ---
@@ -64,15 +57,46 @@ SCENARIOS = {
     },
 }
 
+CASES = {
+    "Berlin": {
+        "tz": "Europe/Berlin",
+        "lat": 52.5200,
+        "lon": 13.4050,
+        "path_solar": "data/solar/Solar_Berlin.txt",
+        "path_weather": "data/temperature/Temperature_Berlin.txt",
+        "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
+    },
+    "San Francisco": {
+        "tz": "America/Los_Angeles",
+        "lat": 37.6439,
+        "lon": 122.2459,
+        "path_solar": "data/solar/Solar_Berlin.txt",
+        "path_weather": "data/temperature/mock_temperature_san_fransisco.txt",
+        "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
+    },
+}
 
-def get_config(scenario: str) -> dict:
+# src/config.py
+
+
+def get_config(location: str, scenario: str) -> dict:
+    """
+    Kombiniert die Basis-Konfiguration mit dem gewählten Szenario
+    und den spezifischen Standort-Daten.
+    """
     if scenario not in SCENARIOS:
         raise KeyError(f"Unknown scenario '{scenario}'. Available: {list(SCENARIOS)}")
+    if location not in CASES:
+        raise KeyError(f"Unknown location '{location}'. Available: {list(CASES)}")
 
-    # 1. Base Copy
+    # 1. Base Copy (Holt die Defaults)
     cfg = BASE_CONFIG.copy()
 
-    # 2. Scenario Overrides anwenden
+    # 2. Location Overrides anwenden (Überschreibt Zeitzone, Spalten, Jahre)
+    cfg.update(CASES[location])
+    cfg["location_name"] = location
+
+    # 3. Scenario Overrides anwenden (Überschreibt Technik, Preise, etc.)
     cfg.update(SCENARIOS[scenario])
     cfg["scenario_name"] = scenario
 
