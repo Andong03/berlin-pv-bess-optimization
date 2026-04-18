@@ -29,9 +29,27 @@ def compute_kpi_and_npv(
         e_max = 0.0
         eq_cycles = 0.0
 
-    # 3. Erlöse berechnen (Stundenscharfe Multiplikation mit dem übergebenen Preis-Vektor)
+    # 3. Erlöse berechnen (Stundenscharfe Multiplikation mit dem übergebenen Preis-Vektor für NPV)
     realized_revenue = (df["grid_export"] * export_price_vector).sum()
     system_capture_price = (realized_revenue / grid_export) if grid_export > 0 else 0.0
+
+    # 3.1 THEORETISCHER MARKET VALUE FACTOR (Immer auf Basis des Spotpreises!)
+    if "spotprice" in df.columns and grid_export > 0:
+        # Durchschnittlicher Börsenpreis des gesamten Jahres
+        mean_spotprice = df["spotprice"].mean()
+
+        # Theoretischer Erlös, WENN alles zum Spotpreis verkauft worden wäre
+        theoretical_spot_revenue = (df["grid_export"] * df["spotprice"]).sum()
+        theoretical_capture_price = theoretical_spot_revenue / grid_export
+
+        # Market Value Factor = Capture Price / Durchschnittspreis
+        market_value_factor = (
+            (theoretical_capture_price / mean_spotprice) * 100.0
+            if mean_spotprice > 0
+            else 0.0
+        )
+    else:
+        market_value_factor = 0.0
 
     # 4. CAPEX (Investitionskosten)
     pv_capex = (
@@ -84,6 +102,7 @@ def compute_kpi_and_npv(
         "NPV (EUR)": round(npv_sum, 0),
         "ROI (%)": round(roi, 1),
         "Export Price (ct/kWh)": round(system_capture_price * 100, 2),
+        "Market Value Factor (%)": round(market_value_factor, 1),  # <--- NEU
         "Savings (EUR)": round(savings_y1, 0),
         "Revenue (EUR)": round(realized_revenue, 0),
     }

@@ -1,0 +1,159 @@
+
+    <!DOCTYPE html>
+    <html>
+    <head>
+    <meta charset="utf-8">
+    <style>
+        body { font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            max-width: 1300px;
+            color: black;
+            font-size: 14px;
+            margin-bottom: 50px;
+        }
+        th, td {
+            border: 1px solid black;
+            padding: 8px 12px;
+            text-align: center;
+        }
+        .bg-blue { background-color: #d1eaf5; }
+        .text-left { text-align: left; }
+        .font-bold { font-weight: bold; }
+        .font-normal { font-weight: normal; }
+        .border-thick-bottom { border-bottom: 3px solid black; }
+        .border-thick-top { border-top: 3px solid black; }
+        h2 { font-family: Arial, sans-serif; color: #333; }
+    </style>
+    </head>
+    <body>
+
+    <table>
+        <thead>
+            <tr>
+                <th rowspan="2" class="bg-blue font-bold" style="vertical-align: middle; text-align: center;">Parameter</th>
+                <th colspan="7" class="bg-blue font-bold">Technical Case</th>
+            </tr>
+            <tr>
+                <th colspan="3" class="bg-blue font-bold">Household-PV-Battery (H-PV-B)</th>
+                <th colspan="3" class="bg-blue font-bold">Household-PV (H-PV)</th>
+                <th class="bg-blue font-bold">Household (H)</th>
+            </tr>
+            <tr>
+                <th class="bg-blue text-left font-normal border-thick-bottom">Renumeration</th>
+                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
+                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
+                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
+                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
+                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
+                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
+                <th class="bg-blue font-normal border-thick-bottom">-</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <th class="text-left font-bold border-thick-top">NPV</th>
+                <td class="font-bold border-thick-top">20,811 &euro;</td>
+                <td class="font-bold border-thick-top">16,308 &euro;</td>
+                <td class="font-bold border-thick-top">12,146 &euro;</td>
+                <td class="font-bold border-thick-top">16,274 &euro;</td>
+                <td class="font-bold border-thick-top">10,119 &euro;</td>
+                <td class="font-bold border-thick-top">4,961 &euro;</td>
+                <td class="font-bold border-thick-top">0 &euro;</td>
+            </tr>
+            <tr>
+                <th class="text-left">ROI</th>
+                <td>229.2 %</td>
+                <td>198.6 %</td>
+                <td>173.1 %</td>
+                <td>225.2 %</td>
+                <td>177.8 %</td>
+                <td>138.2 %</td>
+                <td>0.0 %</td>
+            </tr>
+            <tr>
+                <th class="text-left font-bold">Avg Export Price</th>
+                <td class="font-bold">7.78 ct/kWh</td>
+                <td class="font-bold">3.73 ct/kWh</td>
+                <td class="font-bold">0.00 ct/kWh</td>
+                <td class="font-bold">7.78 ct/kWh</td>
+                <td class="font-bold">3.55 ct/kWh</td>
+                <td class="font-bold">0.00 ct/kWh</td>
+                <td class="font-bold">0.00 ct/kWh</td>
+            </tr>
+            <tr>
+                <th class="text-left">Market Value Factor</th>
+                <td>95.4 %</td>
+                <td>99.0 %</td>
+                <td>95.4 %</td>
+                <td colspan="3">94.2 %</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <th class="text-left">Self-consumption</th>
+                <td>40.9 %</td>
+                <td>42.5 %</td>
+                <td>42.3 %</td>
+                <td colspan="3">26.0 %</td>
+                <td>0.0 %</td>
+            </tr>
+            <tr>
+                <th class="text-left">Autarky</th>
+                <td>67.0 %</td>
+                <td>68.8 %</td>
+                <td>69.2 %</td>
+                <td colspan="3">44.2 %</td>
+                <td>0.0 %</td>
+            </tr>
+            <tr>
+                <th class="text-left">Battery size</th>
+                <td>6.22 kWh</td>
+                <td>7.06 kWh</td>
+                <td>7.25 kWh</td>
+                <td colspan="3">-</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <th class="text-left">Battery cost</th>
+                <td>3,110 &euro;</td>
+                <td>3,530 &euro;</td>
+                <td>3,625 &euro;</td>
+                <td colspan="3">-</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <th class="text-left">Battery Cycles</th>
+                <td>271.3</td>
+                <td>330.6</td>
+                <td>254.4</td>
+                <td colspan="3">-</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <th class="text-left">Imported Energy</th>
+                <td>2.31 MWh</td>
+                <td>2.18 MWh</td>
+                <td>2.16 MWh</td>
+                <td colspan="3">3.91 MWh</td>
+                <td>7.00 MWh</td>
+            </tr>
+            <tr>
+                <th class="text-left">Exported Energy</th>
+                <td>7.04 MWh</td>
+                <td>6.85 MWh</td>
+                <td>6.87 MWh</td>
+                <td colspan="3">8.81 MWh</td>
+                <td>0.00 MWh</td>
+            </tr>
+            <tr>
+                <th class="text-left">Generated Energy</th>
+                <td colspan="6">11.90 MWh</td>
+                <td>-</td>
+            </tr>
+        </tbody>
+    </table>
+
+    </body>
+    </html>
+    

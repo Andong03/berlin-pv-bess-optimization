@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 # Returns a dataframe with hourly wholesale electricity prices in EUR/kWh
 
 
-def load_prices_2025(path: str) -> pd.DataFrame:
+def load_prices(path: str) -> pd.DataFrame:
     df = pd.read_csv(path, sep=";")
 
     df["t"] = pd.to_datetime(df["Datum von"], dayfirst=True)
@@ -27,7 +27,7 @@ if __name__ == "__main__":
 
     PATH = "data/strompreise26stunden.csv"
 
-    prices = load_prices_2025(PATH)
+    prices = load_prices(PATH)
 
     prices["price_eur_per_kwh"].plot()
     plt.xlabel("Time")

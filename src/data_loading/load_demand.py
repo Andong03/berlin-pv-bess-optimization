@@ -4,16 +4,16 @@ import pandas as pd
 from demandlib import bdew
 
 
-def load_demand(
-    year: int,
-    tz: str,
-    annual_kwh: float,
-    profile: str,  # Geändert von "h0_dyn" auf "h0" zur Fehlervermeidung
-) -> pd.DataFrame:
+def load_demand(cfg) -> pd.DataFrame:
     """
     Berechnet ein stündliches Haushalts-Lastprofil.
     Wird dynamisch über die Parameter aus der Config gesteuert.
     """
+    year = cfg["year"]
+    annual_kwh = cfg["annual_kwh"]
+    profile = cfg["profile"]
+    tz = cfg["tz"]
+
     # 1. Profil für das übergebene Jahr mathematisch generieren
     e_slp = bdew.ElecSlp(year=year)
     p15 = e_slp.get_scaled_power_profiles({profile: annual_kwh}, conversion_factor=4)

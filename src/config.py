@@ -2,7 +2,7 @@
 
 # --- BASE CONFIGURATION (Die "Maximale" Ausstattung) ---
 BASE_CONFIG = {
-    "year": 2023,
+    "year": 2019,
     # Demand
     "annual_kwh": 7000.0,
     "profile": "h0_dyn",

@@ -6,23 +6,23 @@ import pvlib
 
 
 def compute_pv_generation(
-    solar: pd.DataFrame,  # index; cols: global_irr (W/m²), diffuse_irr (W/m²)
-    weather: pd.DataFrame,  # index; col: TT_TU (°C)
-    *,
-    lat: float = 52.5200,
-    lon: float = 13.4050,
-    tz: str = "Europe/Berlin",
-    tilt_deg: float = 30.0,
-    azimuth_deg: float = 180.0,
-    dc_kwp: float = 10.0,
-    ac_kw: float = 10.0,
-    gamma_pdc: float = -0.003,
-    wind_speed_mps: float = 1.0,
+    solar: pd.DataFrame,
+    weather,
+    cfg,
 ) -> pd.DataFrame:
     """
     Returns a DataFrame with generation (kW) and a few helpful intermediate columns.
     Uses pvlib PVWatts. DNI is computed robustly to avoid winter spikes.
     """
+    lat = cfg["lat"]
+    lon = cfg["lon"]
+    tz = cfg["tz"]
+    tilt_deg = cfg["tilt_deg"]
+    azimuth_deg = cfg["azimuth_deg"]
+    dc_kwp = cfg["dc_kwp"]
+    ac_kw = cfg["ac_kw"]
+    gamma_pdc = cfg["gamma_pdc"]
+    wind_speed_mps = cfg["wind_speed_mps"]
 
     df = solar[["global_irr", "diffuse_irr"]].join(
         weather[["temperature"]], how="inner"

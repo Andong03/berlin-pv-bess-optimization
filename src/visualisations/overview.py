@@ -2,16 +2,15 @@ import os
 import pandas as pd
 
 
-def save_combined_results_table(
-    summary_df: pd.DataFrame, config: dict, out_dir: str = "results"
+def create_S_F_0_table(
+    summary_df: pd.DataFrame, config: dict, out_dir: str = "dashboard_files"
 ):
     """
-    Erstellt eine kombinierte HTML-Datei, die sowohl die optimierten Parameter
-    als auch die Konfiguration enthält.
+    Erstellt eine HTML-Datei mit den optimierten Systemparametern.
     """
     os.makedirs(out_dir, exist_ok=True)
 
-    # --- Helfer für die erste Tabelle ---
+    # --- Helfer für die Tabelle ---
     def get_val(s_key, col, unit="", fmt="{:.2f}"):
         if s_key in summary_df.index and col in summary_df.columns:
             val = summary_df.loc[s_key, col]
@@ -30,41 +29,6 @@ def save_combined_results_table(
             return f"{val * batt_capex:,.0f} &euro;"
         return "-"
 
-    # --- Daten für die zweite Tabelle (Konfiguration) vorbereiten ---
-    # Das Jahr wird hier als erste Zeile hinzugefügt
-    config_data = [
-        ("Betrachtungsjahr", str(config.get("year", "N/A"))),
-        ("Szenario Name", config.get("scenario_name", "Base")),
-        ("Standort", "Berlin"),
-        ("Jahresstrombedarf", f"{config.get('annual_kwh', 0):.0f} kWh"),
-        ("PV Anlagenleistung (DC)", f"{config.get('dc_kwp', 0):.1f} kWp"),
-        (
-            "PV Neigung / Azimut",
-            f"{config.get('tilt_deg', 0)}&deg; / {config.get('azimuth_deg', 0)}&deg;",
-        ),
-        ("Investitionskosten PV", f"{config.get('capex_eur', 0):,.0f} &euro;"),
-        (
-            "Spezifische Batteriekosten",
-            f"{config.get('batt_capex_per_kwh', 500):.0f} &euro;/kWh",
-        ),
-        ("Netzanschlussleistung", f"{config.get('grid_power_limit_kw', 30):.1f} kW"),
-        (
-            "Strombezugspreis (fix)",
-            f"{config.get('power_price_eur_per_kwh', 0)*100:.1f} ct/kWh",
-        ),
-        (
-            "Einspeisevergütung (EEG)",
-            f"{config.get('feed_in_price_eur_per_kwh', 0)*100:.2f} ct/kWh",
-        ),
-        ("Kalkulationszinssatz", f"{config.get('discount_rate', 0)*100:.2f} %"),
-        ("Betrachtungszeitraum", f"{config.get('years', 20)} Jahre"),
-        ("LP Solver", str(config.get("lp_solver", "highs")).upper()),
-    ]
-
-    config_rows_html = ""
-    for k, v in config_data:
-        config_rows_html += f"<tr><th class='text-left bg-gray'>{k}</th><td class='text-left'>{v}</td></tr>\n"
-
     # --- HTML Struktur ---
     html_content = f"""
     <!DOCTYPE html>
@@ -72,7 +36,7 @@ def save_combined_results_table(
     <head>
     <meta charset="utf-8">
     <style>
-        body {{ font-family: Arial, sans-serif; background-color: white; padding: 20px; }}
+        body {{ font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }}
         table {{
             border-collapse: collapse;
             width: 100%;
@@ -87,7 +51,6 @@ def save_combined_results_table(
             text-align: center;
         }}
         .bg-blue {{ background-color: #d1eaf5; }}
-        .bg-gray {{ background-color: #eaeaea; }}
         .text-left {{ text-align: left; }}
         .font-bold {{ font-weight: bold; }}
         .font-normal {{ font-weight: normal; }}
@@ -98,7 +61,6 @@ def save_combined_results_table(
     </head>
     <body>
 
-    <h2>Optimierte Systemparameter</h2>
     <table>
         <thead>
             <tr>
@@ -123,30 +85,14 @@ def save_combined_results_table(
         </thead>
         <tbody>
             <tr>
-                <th class="text-left font-bold border-thick-top">Battery size</th>
-                <td class="font-bold border-thick-top">{get_val("fixed", "Opt. Battery (kWh)", "kWh")}</td>
-                <td class="font-bold border-thick-top">{get_val("spot", "Opt. Battery (kWh)", "kWh")}</td>
-                <td class="font-bold border-thick-top">{get_val("zero", "Opt. Battery (kWh)", "kWh")}</td>
-                <td colspan="3" class="border-thick-top">-</td>
-                <td class="border-thick-top">-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery cost</th>
-                <td>{get_batt_cost("fixed")}</td>
-                <td>{get_batt_cost("spot")}</td>
-                <td>{get_batt_cost("zero")}</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left font-bold">NPV</th>
-                <td class="font-bold">{get_val("fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("H-PV_fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("H-PV_spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("H-PV_zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold">{get_val("H (Nur Haushalt)", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <th class="text-left font-bold border-thick-top">NPV</th>
+                <td class="font-bold border-thick-top">{get_val("fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("H-PV_fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("H-PV_spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("H-PV_zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
+                <td class="font-bold border-thick-top">{get_val("H (Nur Haushalt)", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
             </tr>
             <tr>
                 <th class="text-left">ROI</th>
@@ -169,20 +115,12 @@ def save_combined_results_table(
                 <td class="font-bold">{get_val("H (Nur Haushalt)", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
             </tr>
             <tr>
-                <th class="text-left">Imported Energy</th>
-                <td>{get_val("fixed", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("spot", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("zero", "Import (MWh)", "MWh")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Import (MWh)", "MWh")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Exported Energy</th>
-                <td>{get_val("fixed", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("spot", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("zero", "Export (MWh)", "MWh")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Export (MWh)", "MWh")}</td>
+                <th class="text-left">Market Value Factor</th>
+                <td>{get_val("fixed", "Market Value Factor (%)", "%", "{:.1f}")}</td>
+                <td>{get_val("spot", "Market Value Factor (%)", "%", "{:.1f}")}</td>
+                <td>{get_val("zero", "Market Value Factor (%)", "%", "{:.1f}")}</td>
+                <td colspan="3">{get_val("H-PV_fixed", "Market Value Factor (%)", "%", "{:.1f}")}</td>
+                <td>-</td>
             </tr>
             <tr>
                 <th class="text-left">Self-consumption</th>
@@ -201,6 +139,22 @@ def save_combined_results_table(
                 <td>{get_val("H (Nur Haushalt)", "Autarky (%)", "%", "{:.1f}")}</td>
             </tr>
             <tr>
+                <th class="text-left">Battery size</th>
+                <td>{get_val("fixed", "Opt. Battery (kWh)", "kWh")}</td>
+                <td>{get_val("spot", "Opt. Battery (kWh)", "kWh")}</td>
+                <td>{get_val("zero", "Opt. Battery (kWh)", "kWh")}</td>
+                <td colspan="3">-</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <th class="text-left">Battery cost</th>
+                <td>{get_batt_cost("fixed")}</td>
+                <td>{get_batt_cost("spot")}</td>
+                <td>{get_batt_cost("zero")}</td>
+                <td colspan="3">-</td>
+                <td>-</td>
+            </tr>
+            <tr>
                 <th class="text-left">Battery Cycles</th>
                 <td>{get_val("fixed", "Cycles", "", "{:.1f}")}</td>
                 <td>{get_val("spot", "Cycles", "", "{:.1f}")}</td>
@@ -208,20 +162,27 @@ def save_combined_results_table(
                 <td colspan="3">-</td>
                 <td>-</td>
             </tr>
-        </tbody>
-    </table>
-
-    <br>
-    <h2>Systemkonfiguration</h2>
-    <table style="max-width: 600px;">
-        <thead>
             <tr>
-                <th class="bg-gray text-center">Parameter</th>
-                <th class="bg-gray text-center">Verwendeter Wert</th>
+                <th class="text-left">Imported Energy</th>
+                <td>{get_val("fixed", "Import (MWh)", "MWh")}</td>
+                <td>{get_val("spot", "Import (MWh)", "MWh")}</td>
+                <td>{get_val("zero", "Import (MWh)", "MWh")}</td>
+                <td colspan="3">{get_val("H-PV_spot", "Import (MWh)", "MWh")}</td>
+                <td>{get_val("H (Nur Haushalt)", "Import (MWh)", "MWh")}</td>
             </tr>
-        </thead>
-        <tbody>
-            {config_rows_html}
+            <tr>
+                <th class="text-left">Exported Energy</th>
+                <td>{get_val("fixed", "Export (MWh)", "MWh")}</td>
+                <td>{get_val("spot", "Export (MWh)", "MWh")}</td>
+                <td>{get_val("zero", "Export (MWh)", "MWh")}</td>
+                <td colspan="3">{get_val("H-PV_spot", "Export (MWh)", "MWh")}</td>
+                <td>{get_val("H (Nur Haushalt)", "Export (MWh)", "MWh")}</td>
+            </tr>
+            <tr>
+                <th class="text-left">Generated Energy</th>
+                <td colspan="6">{get_val("fixed", "Gen (MWh)", "MWh")}</td>
+                <td>-</td>
+            </tr>
         </tbody>
     </table>
 
@@ -229,7 +190,6 @@ def save_combined_results_table(
     </html>
     """
 
-    outname = os.path.join(out_dir, "Summary_Results_and_Config.html")
+    outname = os.path.join(out_dir, "S_F_0_results.html")
     with open(outname, "w", encoding="utf-8") as f:
         f.write(html_content)
-    print(f"Kombinierte Tabelle gespeichert unter: {outname}")
