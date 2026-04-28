@@ -94,8 +94,16 @@ def run_scenario(location, scenario: str) -> dict:
     cfg["battery_enabled"] = True
     df_hpvb = build_df_hourly(spotprice, demand, generation_pv)
 
+    # BEISPIEL: Dynamischer Importpreis (z.B. Spotpreis + Netzentgelte)
+    import_vec = df_hpvb["spotprice"].to_numpy() + 0.15
+
+    # Aufruf mit übergebenem Importvektor (None = greift auf Config Fixpreis zurück)
+    results_dict = run_optimization_scenarios2(
+        df_hpvb, cfg, import_price_vector=import_vec
+    )
+
     # Hier läuft der Pyomo-Solver, der das DataFrame mit Batterie-Physik füllt
-    results_dict = run_optimization_scenarios2(df_hpvb, cfg)
+    # results_dict = run_optimization_scenarios2(df_hpvb, cfg)
 
     # Finanzen auswerten
     for s_name, df_result in results_dict.items():

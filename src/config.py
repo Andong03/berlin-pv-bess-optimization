@@ -2,7 +2,7 @@
 
 # --- BASE CONFIGURATION (Die "Maximale" Ausstattung) ---
 BASE_CONFIG = {
-    "year": 2019,
+    "year": 2025,
     # Demand
     "annual_kwh": 7000.0,
     "profile": "h0_dyn",
@@ -31,7 +31,7 @@ BASE_CONFIG = {
     "feed_in_price_eur_per_kwh": 0.0778,
     "discount_rate": 0.0327,
     "years": 20,
-    "grid_power_limit_kw": 30,
+    "grid_power_limit_kw": 10,
     # Solver
     "lp_solver": "highs",
     "solver_tee": False,
