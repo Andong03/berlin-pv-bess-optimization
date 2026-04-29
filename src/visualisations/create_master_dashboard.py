@@ -83,5 +83,4 @@ def create_master_dashboard(
     with open(master_path, "w", encoding="utf-8") as f:
         f.write(html_content)
 
-    print(f"✅ Dashboard erfolgreich erstellt: {master_path}")
     return master_path

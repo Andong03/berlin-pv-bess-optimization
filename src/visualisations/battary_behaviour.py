@@ -183,6 +183,5 @@ def save_battery_analysis(results_dict, summary_df, out_dir="dashboard_files"):
 
     outname = os.path.join(out_dir, "Battery_Analysis.html")
     fig.write_html(outname)
-    print(f"Batterie-Grafiken (inkl. Zoom-Ansichten) gespeichert unter: {outname}")
 
     return outname

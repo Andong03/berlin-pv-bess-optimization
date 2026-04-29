@@ -88,4 +88,3 @@ def create_config_table(config: dict, out_dir: str = "dashboard_files"):
     outname = os.path.join(out_dir, "System_Config.html")
     with open(outname, "w", encoding="utf-8") as f:
         f.write(html_content)
-    print(f"Konfigurationstabelle gespeichert unter: {outname}")

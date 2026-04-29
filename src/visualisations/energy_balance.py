@@ -185,6 +185,5 @@ def create_monthly_energy_balance(results_dict, df_h, out_dir="dashboard_files")
 
     outname = os.path.join(out_dir, "Monthly_Energy_Balance.html")
     fig.write_html(outname)
-    print(f"Monats-Raster gespeichert unter: {outname}")
 
     return outname

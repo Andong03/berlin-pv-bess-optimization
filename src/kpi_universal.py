@@ -59,7 +59,7 @@ def compute_kpi_and_npv(
     total_capex = pv_capex + batt_capex
 
     # 5. NPV Parameter
-    years = int(config.get("years", 20))
+    project_lifetime_years = int(config.get("project_lifetime_years", 20))
     r = float(config.get("discount_rate", 0.0327))
     degradation = float(config.get("degradation", 0.005)) if pv_capex > 0 else 0.0
     opex = total_capex * float(config.get("opex_rate", 0.01))
@@ -74,7 +74,7 @@ def compute_kpi_and_npv(
 
     # 6. NPV Schleife
     npv_sum = -total_capex
-    for t in range(1, years + 1):
+    for t in range(1, project_lifetime_years + 1):
         disc_factor = (1 + r) ** t
         deg_factor = (1 - degradation) ** (t - 1)
         price_factor = (1 + e_esc) ** (t - 1)

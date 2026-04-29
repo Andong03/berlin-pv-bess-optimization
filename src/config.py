@@ -30,7 +30,7 @@ BASE_CONFIG = {
     "price_escalation": 0.02,
     "feed_in_price_eur_per_kwh": 0.0778,
     "discount_rate": 0.0327,
-    "years": 20,
+    "project_lifetime_years": 20,
     "grid_power_limit_kw": 10,
     # Solver
     "lp_solver": "highs",
@@ -53,7 +53,7 @@ SCENARIOS = {
         "annual_kwh": 3000,
         "feed_in_price_eur_per_kwh": 0.0,  # Keine Vergütung
         "capex_eur": 600,
-        "years": 10,
+        "project_lifetime_years": 10,
     },
 }
 
@@ -63,7 +63,7 @@ CASES = {
         "lat": 52.5200,
         "lon": 13.4050,
         "path_solar": "data/solar/Solar_Berlin.txt",
-        "path_weather": "data/temperature/Temperature_Berlin.txt",
+        "path_temperature": "data/temperature/Temperature_Berlin.txt",
         "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
     },
     "San Francisco": {
@@ -71,7 +71,7 @@ CASES = {
         "lat": 37.6439,
         "lon": 122.2459,
         "path_solar": "data/solar/Solar_Berlin.txt",
-        "path_weather": "data/temperature/mock_temperature_san_fransisco.txt",
+        "path_temperature": "data/temperature/mock_temperature_san_fransisco.txt",
         "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
     },
 }

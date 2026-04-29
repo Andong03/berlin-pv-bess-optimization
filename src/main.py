@@ -1,5 +1,11 @@
 # src/main.py
 
+import sys
+import os
+
+# Fügt das Projekt-Hauptverzeichnis zum Python-Pfad hinzu, damit alle Module gefunden werden
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 import time
 import numpy as np
 import pandas as pd
@@ -7,14 +13,14 @@ import config as cfgmod
 
 # Data load pipeline files
 from data_loading.load_solar import load_solar
-from data_loading.load_weather import load_weather
+from data_loading.load_temperature import load_temperature
 from data_loading.load_demand import load_demand
 from data_loading.load_prices import load_prices
-from pv_generation import compute_pv_generation
-from full_df_hourly import build_df_hourly
+from data_loading.pv_generation import compute_pv_generation
+from data_loading.data_preprocessing import preprocess_data
 
 # Optimization and calculation files
-from battery_optimization2 import run_optimization_scenarios2
+from battery_optimization import run_optimization_scenarios
 from kpi_universal import compute_kpi_and_npv
 
 # Visualization and output files
@@ -31,58 +37,53 @@ def run_scenario(location, scenario: str) -> dict:
     cfg = cfgmod.get_config(location, scenario)
 
     # 2. Data laden
-    print(f"\nLade Basisdaten für Szenario: {scenario}...")
-    solar = load_solar(cfg["path_solar"], cfg["year"])
-    weather = load_weather(cfg["path_weather"], cfg["year"])
     spotprice = load_prices(cfg["path_spot_prices"])
     demand = load_demand(cfg)
+    solar = load_solar(cfg["path_solar"])
+    temperature = load_temperature(cfg["path_temperature"])
 
-    # PV-Erzeugung berechnen (wird für H-PV und H-PV-B genutzt)
-    generation_pv = compute_pv_generation(solar, weather, cfg)
-    # Null-Erzeugung für reinen Haushalt
-    generation_zero = pd.DataFrame({"generation": 0.0}, index=demand.index)
+    # Preprocess and combine data
+    df = preprocess_data(spotprice, demand, solar, temperature, cfg["year"])
+    # add PV generation to df
+    df = compute_pv_generation(df, cfg)
+
+    # Prepare price vectors for optimization scenarios
+    T_aligned = len(df)
+    vec_fixed = np.full(T_aligned, float(cfg.get("feed_in_price_eur_per_kwh", 0.0778)))
+    vec_zero = np.zeros(T_aligned, dtype=float)
+    vec_spot = df["spotprice"].to_numpy(dtype=float)
+    price_scenarios = {"fixed": vec_fixed, "spot": vec_spot, "zero": vec_zero}
 
     kpi_summary_list = []
+
+    print("Calculating different technical cases and scenarios...")
     # ==========================================
     # CASE 1: Nur Haushalt (H)
     # ==========================================
-    print("-> Rechne Technical Case: Haushalt (ohne PV)")
     cfg["pv_enabled"] = False
     cfg["battery_enabled"] = False
 
-    # Zuerst das DataFrame bauen (Hier synchronisiert Pandas die Längen, z.B. auf 8759)
-    df_h = build_df_hourly(spotprice, demand, generation_zero)
-
-    # Physik analytisch berechnen (Import = Demand, Export = 0)
+    # Fill in df_h with default values (no optimization, no PV generation)
+    df_h = df.copy()
+    df_h["generation"] = 0.0
     df_h["grid_import"] = df_h["demand"]
     df_h["grid_export"] = 0.0
 
-    T_aligned = len(df_h)
-    vec_fixed = np.full(T_aligned, float(cfg.get("feed_in_price_eur_per_kwh", 0.0778)))
-    vec_zero = np.zeros(T_aligned, dtype=float)
-    # Wir nehmen den Spotpreis aus df_h, damit er zu 100% die gleiche Länge hat
-    vec_spot = df_h["spotprice"].to_numpy(dtype=float)
-
-    price_scenarios = {"fixed": vec_fixed, "spot": vec_spot, "zero": vec_zero}
-    # ---------------------------------------------------------
-
-    # Finanzen auswerten (Preisvektor ist egal, da Export = 0 ist. Wir nehmen vec_zero)
+    # KPI_calculation for H (no PV, no battery)
     kpi_h = compute_kpi_and_npv(df_h, cfg, vec_zero, label="H (Nur Haushalt)")
     kpi_summary_list.append(kpi_h)
 
     # ==========================================
     # CASE 2: Haushalt + PV (H-PV) -> 3x RECHNEN
     # ==========================================
-    print("-> Rechne Technical Case: Haushalt + PV")
     cfg["pv_enabled"] = True
 
-    df_hpv = build_df_hourly(spotprice, demand, generation_pv)
-    df_full_original = df_hpv.copy()
-    # Physik analytisch berechnen
+    # Fill in df_hpv with calculated values (no optimization, but PV generation)
+    df_hpv = df.copy()
     df_hpv["grid_import"] = np.maximum(0, df_hpv["demand"] - df_hpv["generation"])
     df_hpv["grid_export"] = np.maximum(0, df_hpv["generation"] - df_hpv["demand"])
 
-    # Finanzen für die 3 Vergütungsszenarien auswerten
+    # KPI_calculation for HPV (PV, no battery)
     for s_name, price_vec in price_scenarios.items():
         kpi = compute_kpi_and_npv(df_hpv, cfg, price_vec, label=f"H-PV_{s_name}")
         kpi_summary_list.append(kpi)
@@ -90,20 +91,14 @@ def run_scenario(location, scenario: str) -> dict:
     # ==========================================
     # CASE 3: Haushalt + PV + Batterie (H-PV-B)
     # ==========================================
-    print("-> Rechne Technical Case: Haushalt + PV + Batterie (Optimierung)")
     cfg["battery_enabled"] = True
-    df_hpvb = build_df_hourly(spotprice, demand, generation_pv)
+    df_hpvb = df.copy()
 
     # BEISPIEL: Dynamischer Importpreis (z.B. Spotpreis + Netzentgelte)
-    import_vec = df_hpvb["spotprice"].to_numpy() + 0.15
+    # import_vec = df_hpvb["spotprice"].to_numpy() + 0.15
 
     # Aufruf mit übergebenem Importvektor (None = greift auf Config Fixpreis zurück)
-    results_dict = run_optimization_scenarios2(
-        df_hpvb, cfg, import_price_vector=import_vec
-    )
-
-    # Hier läuft der Pyomo-Solver, der das DataFrame mit Batterie-Physik füllt
-    # results_dict = run_optimization_scenarios2(df_hpvb, cfg)
+    results_dict = run_optimization_scenarios(df_hpvb, cfg, import_price_vector=None)
 
     # Finanzen auswerten
     for s_name, df_result in results_dict.items():
@@ -116,12 +111,12 @@ def run_scenario(location, scenario: str) -> dict:
     summary_df_full = pd.DataFrame(kpi_summary_list).set_index("Technical Case")
 
     # Visualisierungen aufrufen
-    print("-> Erstelle Dashboards und Tabellen...")
+    print("Creating dashboards and Tables...")
     create_S_F_0_table(summary_df_full, cfg)
     create_config_table(cfg)
     save_battery_analysis(results_dict, summary_df_full)
-    create_monthly_energy_balance(results_dict, df_full_original)
-    create_random_graphs(df_full_original, cfg)
+    create_monthly_energy_balance(results_dict, df)
+    create_random_graphs(df, cfg)
 
     # 2. Liste deiner bereits generierten HTML-Dateien im dashboard_files Ordner
     my_plots = [
@@ -133,7 +128,6 @@ def run_scenario(location, scenario: str) -> dict:
     ]
 
     # 3. Master Dashboard bauen
-
     create_master_dashboard(my_plots, cfg, location, scenario)
 
     return {
@@ -153,7 +147,7 @@ def main():
     out = run_scenario(location, scenario)
 
     t1 = time.perf_counter()
-    print(f"\n=== Gesamtlaufzeit: {t1 - t0:.3f} s ===")
+    print(f"✅ Gesamtlaufzeit: {t1 - t0:.3f} s")
 
 
 if __name__ == "__main__":
