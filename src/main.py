@@ -4,6 +4,7 @@ import time
 import pickle
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
 import config as cfgmod
 
@@ -121,6 +122,9 @@ def run_simulation(
         df=df,
         scenario_title=scenario_title,
     )
+
+    df["temperature"].plot(figsize=(10, 4), color="#c0392b", ylabel="Temperatur [°C]")
+    plt.show()
 
     return {
         "hardware_case": hardware_case,
