@@ -9,6 +9,7 @@ def load_temperature(path: str) -> pd.DataFrame:
     # 1. Zeitstempel parsen
     df_w["t"] = pd.to_datetime(df_w["MESS_DATUM"], format="%Y%m%d%H")
     df_w = df_w.set_index("t")
+    df_w.index = df_w.index.tz_localize("UTC")
 
     # 4. Spalten aufräumen
     df_w = df_w.rename(columns={"TT_TU": "temperature"})

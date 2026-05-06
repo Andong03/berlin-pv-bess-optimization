@@ -1,3 +1,5 @@
+# src/visualisations/overview.py
+
 import os
 import pandas as pd
 
@@ -7,16 +9,23 @@ def create_S_F_0_table(
 ):
     """
     Erstellt eine HTML-Datei mit den optimierten Systemparametern.
+    Die Einheiten stehen in der ersten Spalte, ausgewählte KPIs sind fett gedruckt,
+    und die Reihenfolge entspricht der spezifizierten Vorgabe.
     """
     os.makedirs(out_dir, exist_ok=True)
 
     # --- Helfer für die Tabelle ---
-    def get_val(s_key, col, unit="", fmt="{:.2f}"):
+    # Die Einheit ('unit') wurde entfernt, da sie nun fest in der Spaltenbeschriftung steht
+    def get_val(s_key, col, fmt="{:.2f}"):
         if s_key in summary_df.index and col in summary_df.columns:
             val = summary_df.loc[s_key, col]
             if pd.isna(val) or (col == "Opt. Battery (kWh)" and val == 0):
                 return "-"
-            return f"{fmt.format(val)} {unit}".strip()
+            val_str = fmt.format(val)
+            # Europäische Formatierung für Tausenderpunkte bei Ganzzahlen (aus 18,250 wird 18.250)
+            if "{:,.0f}" in fmt:
+                val_str = val_str.replace(",", ".")
+            return val_str
         return "-"
 
     batt_capex = float(config.get("batt_capex_per_kwh", 500.0))
@@ -26,169 +35,154 @@ def create_S_F_0_table(
             val = summary_df.loc[s_key, "Opt. Battery (kWh)"]
             if pd.isna(val) or val == 0:
                 return "-"
-            return f"{val * batt_capex:,.0f} &euro;"
+            formatted_val = f"{val * batt_capex:,.0f}".replace(",", ".")
+            return formatted_val
         return "-"
 
+    # Berechnet den Base Price aus dem Capture Price und dem Market Value Factor (Capture Rate)
+    def get_base_price(s_key):
+        if (
+            s_key in summary_df.index
+            and "Capture Price (ct/kWh)" in summary_df.columns
+            and "Capture Rate (%)" in summary_df.columns
+        ):
+            cp = summary_df.loc[s_key, "Capture Price (ct/kWh)"]
+            cr = summary_df.loc[s_key, "Capture Rate (%)"]
+            if pd.notna(cp) and pd.notna(cr) and cr > 0:
+                bp = cp / (cr / 100.0)
+                return f"{bp:.2f}"
+        return "-"
+
+    # Die 6 neuen Szenarien aus dem DataFrame
+    scenarios = list(summary_df.index)
+
+    # Dynamischer HTML-Generator für die Zeilen
+    def row_html(
+        label,
+        col_name,
+        fmt="{:.2f}",
+        is_bold=False,
+        is_batt_cost=False,
+        is_base_price=False,
+    ):
+        bold_cls = "font-bold" if is_bold else "font-normal"
+        th_cls = f"text-left {bold_cls}".strip()
+        td_cls = f"{bold_cls}".strip()
+
+        html = f'            <tr>\n                <th class="{th_cls}">{label}</th>\n'
+        for s in scenarios:
+            if is_batt_cost:
+                val_str = get_batt_cost(s)
+            elif is_base_price:
+                val_str = get_base_price(s)
+            else:
+                val_str = get_val(s, col_name, fmt)
+            html += f'                <td class="{td_cls}">{val_str}</td>\n'
+        html += "            </tr>\n"
+        return html
+
     # --- HTML Struktur ---
-    html_content = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <meta charset="utf-8">
-    <style>
-        body {{ font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }}
-        table {{
-            border-collapse: collapse;
-            width: 100%;
-            max-width: 1300px;
-            color: black;
-            font-size: 14px;
-            margin-bottom: 50px;
-        }}
-        th, td {{
-            border: 1px solid black;
-            padding: 8px 12px;
-            text-align: center;
-        }}
-        .bg-blue {{ background-color: #d1eaf5; }}
-        .text-left {{ text-align: left; }}
-        .font-bold {{ font-weight: bold; }}
-        .font-normal {{ font-weight: normal; }}
-        .border-thick-bottom {{ border-bottom: 3px solid black; }}
-        .border-thick-top {{ border-top: 3px solid black; }}
-        h2 {{ font-family: Arial, sans-serif; color: #333; }}
-    </style>
-    </head>
-    <body>
+    html_content = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body {{ font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }}
+    table {{
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 1300px;
+        color: black;
+        font-size: 14px;
+        margin-bottom: 50px;
+    }}
+    th, td {{
+        border: 1px solid black;
+        padding: 8px 12px;
+        text-align: center;
+    }}
+    .bg-blue {{ background-color: #d1eaf5; }}
+    .text-left {{ text-align: left; }}
+    .font-bold {{ font-weight: bold; }}
+    .font-normal {{ font-weight: normal; }}
+    .border-thick-bottom {{ border-bottom: 3px solid black; }}
+    .border-thick-top {{ border-top: 3px solid black; }}
+    h2 {{ font-family: Arial, sans-serif; color: #333; }}
+</style>
+</head>
+<body>
 
-    <table>
-        <thead>
-            <tr>
-                <th rowspan="2" class="bg-blue font-bold" style="vertical-align: middle; text-align: center;">Parameter</th>
-                <th colspan="7" class="bg-blue font-bold">Technical Case</th>
-            </tr>
-            <tr>
-                <th colspan="3" class="bg-blue font-bold">Household-PV-Battery (H-PV-B)</th>
-                <th colspan="3" class="bg-blue font-bold">Household-PV (H-PV)</th>
-                <th class="bg-blue font-bold">Household (H)</th>
-            </tr>
-            <tr>
-                <th class="bg-blue text-left font-normal border-thick-bottom">Renumeration</th>
-                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
-                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
-                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
-                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
-                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
-                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
-                <th class="bg-blue font-normal border-thick-bottom">-</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <th class="text-left font-bold border-thick-top">NPV</th>
-                <td class="font-bold border-thick-top">{get_val("fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("H-PV_fixed", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("H-PV_spot", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("H-PV_zero", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-                <td class="font-bold border-thick-top">{get_val("H (Nur Haushalt)", "NPV (EUR)", "&euro;", "{:,.0f}")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">ROI</th>
-                <td>{get_val("fixed", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("spot", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("zero", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H-PV_fixed", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H-PV_spot", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H-PV_zero", "ROI (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H (Nur Haushalt)", "ROI (%)", "%", "{:.1f}")}</td>
-            </tr>
-            <tr>
-                <th class="text-left font-bold">Avg Export Price</th>
-                <td class="font-bold">{get_val("fixed", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("spot", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("zero", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("H-PV_fixed", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("H-PV_spot", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("H-PV_zero", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-                <td class="font-bold">{get_val("H (Nur Haushalt)", "Export Price (ct/kWh)", "ct/kWh", "{:.2f}")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Market Value Factor</th>
-                <td>{get_val("fixed", "Market Value Factor (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("spot", "Market Value Factor (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("zero", "Market Value Factor (%)", "%", "{:.1f}")}</td>
-                <td colspan="3">{get_val("H-PV_fixed", "Market Value Factor (%)", "%", "{:.1f}")}</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Self-consumption</th>
-                <td>{get_val("fixed", "Self-Cons. (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("spot", "Self-Cons. (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("zero", "Self-Cons. (%)", "%", "{:.1f}")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Self-Cons. (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Self-Cons. (%)", "%", "{:.1f}")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Autarky</th>
-                <td>{get_val("fixed", "Autarky (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("spot", "Autarky (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("zero", "Autarky (%)", "%", "{:.1f}")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Autarky (%)", "%", "{:.1f}")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Autarky (%)", "%", "{:.1f}")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery size</th>
-                <td>{get_val("fixed", "Opt. Battery (kWh)", "kWh")}</td>
-                <td>{get_val("spot", "Opt. Battery (kWh)", "kWh")}</td>
-                <td>{get_val("zero", "Opt. Battery (kWh)", "kWh")}</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery cost</th>
-                <td>{get_batt_cost("fixed")}</td>
-                <td>{get_batt_cost("spot")}</td>
-                <td>{get_batt_cost("zero")}</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery Cycles</th>
-                <td>{get_val("fixed", "Cycles", "", "{:.1f}")}</td>
-                <td>{get_val("spot", "Cycles", "", "{:.1f}")}</td>
-                <td>{get_val("zero", "Cycles", "", "{:.1f}")}</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Imported Energy</th>
-                <td>{get_val("fixed", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("spot", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("zero", "Import (MWh)", "MWh")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Import (MWh)", "MWh")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Import (MWh)", "MWh")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Exported Energy</th>
-                <td>{get_val("fixed", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("spot", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("zero", "Export (MWh)", "MWh")}</td>
-                <td colspan="3">{get_val("H-PV_spot", "Export (MWh)", "MWh")}</td>
-                <td>{get_val("H (Nur Haushalt)", "Export (MWh)", "MWh")}</td>
-            </tr>
-            <tr>
-                <th class="text-left">Generated Energy</th>
-                <td colspan="6">{get_val("fixed", "Gen (MWh)", "MWh")}</td>
-                <td>-</td>
-            </tr>
-        </tbody>
-    </table>
+<table>
+    <thead>
+        <tr>
+            <th rowspan="2" class="bg-blue font-bold" style="vertical-align: middle; text-align: center;">Parameter</th>
+            <th colspan="{len(scenarios)}" class="bg-blue font-bold">Regulatory Scenarios</th>
+        </tr>
+        <tr>
+"""
+    # Szenario-Namen als Spaltenköpfe generieren
+    for s in scenarios:
+        html_content += f'            <th class="bg-blue font-normal border-thick-bottom">{s}</th>\n'
 
-    </body>
-    </html>
-    """
+    html_content += """        </tr>
+    </thead>
+    <tbody>
+"""
+
+    # --- Zeilen in der exakt geforderten Reihenfolge einfügen ---
+    html_content += row_html("Battery size (kWh)", "Opt. Battery (kWh)", "{:.2f}")
+    html_content += row_html("Battery cost (&euro;)", "", is_batt_cost=True)
+    html_content += row_html("Battery Cycles", "Cycles", "{:.1f}")
+
+    # Hervorgehobene Zeile: MVF
+    html_content += row_html(
+        "Market Value Factor (%)", "Capture Rate (%)", "{:.1f}", is_bold=True
+    )
+
+    html_content += row_html(
+        "Capture Price (ct/kWh)", "Capture Price (ct/kWh)", "{:.2f}"
+    )
+    html_content += row_html("Base Price (ct/kWh)", "", is_base_price=True)
+
+    # Hervorgehobene Zeile: Autarky
+    html_content += row_html("Autarky/ SSI (%)", "Autarky (%)", "{:.1f}", is_bold=True)
+
+    html_content += row_html("Amortisation (years)", "Payback (years)", "{:.1f}")
+
+    html_content += row_html("Self-consumption (%)", "Self-Cons. (%)", "{:.1f}")
+
+    # Hervorgehobene Zeile: NPV
+    html_content += row_html("NPV (&euro;)", "NPV (EUR)", "{:,.0f}", is_bold=True)
+
+    html_content += row_html("ROI (%)", "ROI (%)", "{:.1f}")
+
+    # Hervorgehobene Zeile: Subsidy Cost
+    html_content += row_html(
+        "Subsidy Cost (&euro;)", "Fiscal Burden (EUR)", "{:,.0f}", is_bold=True
+    )
+
+    html_content += row_html("Imported Energy (MWh)", "Import (MWh)", "{:.2f}")
+    html_content += row_html("Exported Energy (MWh)", "Export (MWh)", "{:.2f}")
+
+    # Generated Energy (wird über alle Spalten verbunden, da sie in jedem Szenario identisch ist)
+    val_gen = get_val(scenarios[0], "Gen (MWh)", "{:.2f}")
+    html_content += f"""        <tr>
+            <th class="text-left font-normal">Generated Energy (MWh)</th>
+            <td colspan="{len(scenarios)}" class="font-normal">{val_gen}</td>
+        </tr>
+"""
+
+    # Hervorgehobene Zeile: Curtailment Rate am Ende
+    html_content += row_html(
+        "Curtailment Rate (%)", "Curtailment (%)", "{:.1f}", is_bold=True
+    )
+
+    html_content += """    </tbody>
+</table>
+
+</body>
+</html>
+"""
 
     outname = os.path.join(out_dir, "S_F_0_results.html")
     with open(outname, "w", encoding="utf-8") as f:

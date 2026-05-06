@@ -1,3 +1,5 @@
+# src/battery_optimization.py
+
 from __future__ import annotations
 import numpy as np
 import pandas as pd
@@ -5,28 +7,24 @@ import pyomo.environ as pyo
 
 
 def run_optimization_scenarios(
-    df_all: pd.DataFrame, config: dict, import_price_vector: np.ndarray | None = None
+    df_all: pd.DataFrame, config: dict, price_scenarios: dict
 ) -> dict[str, pd.DataFrame]:
+    """
+    Nimmt ein Dictionary der Form:
+    { "Szenario_case": {"import": np.ndarray, "export": np.ndarray} }
+    und rechnet alle Fälle nacheinander durch.
+    """
     results = {}
-    T = len(df_all)
 
-    # Export-Preise (wie gehabt)
-    fixed_val = float(config.get("feed_in_price_eur_per_kwh", 0.0))
-    vec_fixed = np.full(T, fixed_val, dtype=float)
-    vec_spot = df_all["spotprice"].to_numpy(dtype=float)
-    vec_zero = np.full(T, 0.0, dtype=float)
-
-    scenarios = {"fixed": vec_fixed, "spot": vec_spot, "zero": vec_zero}
-
-    for name, price_vec in scenarios.items():
+    for case, vectors in price_scenarios.items():
         df_res = optimize_battery_dispatch(
             df_all,
             config,
-            export_price_vector=price_vec,
-            import_price_vector=import_price_vector,
+            import_price_vector=vectors["import"],
+            export_price_vector=vectors["export"],
         )
-        df_res["scenario"] = name
-        results[name] = df_res
+        df_res["scenario"] = case
+        results[case] = df_res
 
     return results
 
@@ -34,8 +32,8 @@ def run_optimization_scenarios(
 def optimize_battery_dispatch(
     df_all: pd.DataFrame,
     config: dict,
-    export_price_vector: np.ndarray | None = None,
-    import_price_vector: np.ndarray | None = None,
+    import_price_vector: np.ndarray,
+    export_price_vector: np.ndarray,
 ) -> pd.DataFrame:
     df = df_all.copy()
     T = len(df)
@@ -46,11 +44,19 @@ def optimize_battery_dispatch(
     P_ch_max = float(config["batt_P_ch_max_kw"])
     P_dis_max = float(config["batt_P_dis_max_kw"])
     P_grid_max = float(config.get("grid_power_limit_kw", 30.0))
+    soc_min = float(config.get("batt_soc_min_frac", 0.10))  # NEU
+    soc_max = float(config.get("batt_soc_max_frac", 0.90))
+
+    # --- Curtailment Parameter ---
+    pv_capacity_kw = float(config.get("dc_kwp", 10.0))
+    # Default is 1.0 (100% allowed, no curtailment). Set to 0.6 in config for 60% rule.
+    feed_in_limit_factor = float(config.get("feed_in_limit_factor", 1.0))
+    export_limit = min(P_grid_max, pv_capacity_kw * feed_in_limit_factor)
 
     # --- Annuitätenberechnung (CAPEX) ---
-    capex_per_kwh = float(config.get("batt_cape_per_kwh", 500.0))
+    capex_per_kwh = float(config.get("batt_capex_per_kwh", 500.0))
     n = float(config.get("batt_lifetime_years", 10.0))
-    i = float(config.get("discount_rate", 0.03))  # Zins aus Config
+    i = float(config.get("discount_rate", 0.03))
 
     # Capital Recovery Factor (CRF)
     if i > 0:
@@ -64,14 +70,8 @@ def optimize_battery_dispatch(
     cost_per_kwh_sim = annual_cost_per_kwh * (T / 8760)
 
     # --- Preisvektoren ---
-    if import_price_vector is not None:
-        price_buy = import_price_vector
-    else:
-        price_buy = np.full(
-            T, float(config.get("power_price_eur_per_kwh", 0.40)), dtype=float
-        )
-
-    price_sell = export_price_vector if export_price_vector is not None else np.zeros(T)
+    price_buy = import_price_vector
+    price_sell = export_price_vector
 
     load = df["demand"].to_numpy(dtype=float)
     pv = df["generation"].to_numpy(dtype=float)
@@ -85,27 +85,34 @@ def optimize_battery_dispatch(
     )
 
     m.grid_import = pyo.Var(m.T, domain=pyo.NonNegativeReals, bounds=(0, P_grid_max))
-    m.grid_export = pyo.Var(m.T, domain=pyo.NonNegativeReals, bounds=(0, P_grid_max))
+    m.grid_export = pyo.Var(m.T, domain=pyo.NonNegativeReals, bounds=(0, export_limit))
     m.charge = pyo.Var(m.T, domain=pyo.NonNegativeReals, bounds=(0, P_ch_max))
     m.discharge = pyo.Var(m.T, domain=pyo.NonNegativeReals, bounds=(0, P_dis_max))
     m.soc = pyo.Var(m.T, domain=pyo.NonNegativeReals)
     m.soc_end = pyo.Var(domain=pyo.NonNegativeReals)
+    m.curtailment = pyo.Var(m.T, domain=pyo.NonNegativeReals)
 
     # Constraints
+
     def balance_rule(m, t):
+        # Source = Sink (Eingänge = Ausgänge + Verluste durch Curtailment)
         return (
-            pv[t] + m.grid_import[t] - m.grid_export[t] + m.discharge[t]
-            == load[t] + m.charge[t]
+            pv[t] + m.grid_import[t] + m.discharge[t]
+            == load[t] + m.grid_export[t] + m.charge[t] + m.curtailment[t]
         )
 
     m.balance = pyo.Constraint(m.T, rule=balance_rule)
 
-    def soc_limit_rule(m, t):
-        return m.soc[t] <= m.E_max
+    def soc_max_rule(m, t):
+        return m.soc[t] <= m.E_max * soc_max
 
-    m.soc_limit = pyo.Constraint(m.T, rule=soc_limit_rule)
+    m.soc_max_limit = pyo.Constraint(m.T, rule=soc_max_rule)
 
-    # Zyklische Bedingung: Start-SoC = End-SoC (verhindert "Gratis-Energie" am Ende)
+    def soc_min_rule(m, t):
+        return m.soc[t] >= m.E_max * soc_min
+
+    m.soc_min_limit = pyo.Constraint(m.T, rule=soc_min_rule)
+
     m.soc_init = pyo.Constraint(expr=m.soc[0] == m.soc_end)
 
     def soc_dyn_rule(m, t):
@@ -132,7 +139,11 @@ def optimize_battery_dispatch(
             for t in m.T
         )
         inv_cost = m.E_max * cost_per_kwh_sim
-        return op_cost + inv_cost
+
+        # Tiny penalty ensures the solver only curtails when absolutely necessary
+        curtailment_penalty = sum(m.curtailment[t] * 0.0001 for t in m.T)
+
+        return op_cost + inv_cost + curtailment_penalty
 
     m.obj = pyo.Objective(rule=obj_rule, sense=pyo.minimize)
 
@@ -146,6 +157,7 @@ def optimize_battery_dispatch(
     df["batt_charge"] = np.array([pyo.value(m.charge[t]) for t in range(T)])
     df["batt_discharge"] = np.array([pyo.value(m.discharge[t]) for t in range(T)])
     df["soc"] = np.array([pyo.value(m.soc[t]) for t in range(T)])
+    df["curtailment"] = np.array([pyo.value(m.curtailment[t]) for t in range(T)])
     df["optimized_E_max"] = pyo.value(m.E_max)
     df["used_import_price"] = price_buy
     df["used_export_price"] = price_sell

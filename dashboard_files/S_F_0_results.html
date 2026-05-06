@@ -1,159 +1,158 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body { font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }
+    table {
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 1300px;
+        color: black;
+        font-size: 14px;
+        margin-bottom: 50px;
+    }
+    th, td {
+        border: 1px solid black;
+        padding: 8px 12px;
+        text-align: center;
+    }
+    .bg-blue { background-color: #d1eaf5; }
+    .text-left { text-align: left; }
+    .font-bold { font-weight: bold; }
+    .font-normal { font-weight: normal; }
+    .border-thick-bottom { border-bottom: 3px solid black; }
+    .border-thick-top { border-top: 3px solid black; }
+    h2 { font-family: Arial, sans-serif; color: #333; }
+</style>
+</head>
+<body>
 
-    <!DOCTYPE html>
-    <html>
-    <head>
-    <meta charset="utf-8">
-    <style>
-        body { font-family: Arial, sans-serif; background-color: white; padding: 20px; margin: 0; box-sizing: border-box; }
-        table {
-            border-collapse: collapse;
-            width: 100%;
-            max-width: 1300px;
-            color: black;
-            font-size: 14px;
-            margin-bottom: 50px;
-        }
-        th, td {
-            border: 1px solid black;
-            padding: 8px 12px;
-            text-align: center;
-        }
-        .bg-blue { background-color: #d1eaf5; }
-        .text-left { text-align: left; }
-        .font-bold { font-weight: bold; }
-        .font-normal { font-weight: normal; }
-        .border-thick-bottom { border-bottom: 3px solid black; }
-        .border-thick-top { border-top: 3px solid black; }
-        h2 { font-family: Arial, sans-serif; color: #333; }
-    </style>
-    </head>
-    <body>
+<table>
+    <thead>
+        <tr>
+            <th rowspan="2" class="bg-blue font-bold" style="vertical-align: middle; text-align: center;">Parameter</th>
+            <th colspan="4" class="bg-blue font-bold">Regulatory Scenarios</th>
+        </tr>
+        <tr>
+            <th class="bg-blue font-normal border-thick-bottom">A_Fixed_Reference</th>
+            <th class="bg-blue font-normal border-thick-bottom">B_Dynamic_Import</th>
+            <th class="bg-blue font-normal border-thick-bottom">C_Dynamic_Export</th>
+            <th class="bg-blue font-normal border-thick-bottom">D_Full_Market</th>
+        </tr>
+    </thead>
+    <tbody>
+            <tr>
+                <th class="text-left font-normal">Battery size (kWh)</th>
+                <td class="font-normal">7.02</td>
+                <td class="font-normal">6.60</td>
+                <td class="font-normal">8.19</td>
+                <td class="font-normal">7.89</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Battery cost (&euro;)</th>
+                <td class="font-normal">3.510</td>
+                <td class="font-normal">3.300</td>
+                <td class="font-normal">4.095</td>
+                <td class="font-normal">3.945</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Battery Cycles</th>
+                <td class="font-normal">269.4</td>
+                <td class="font-normal">371.0</td>
+                <td class="font-normal">672.4</td>
+                <td class="font-normal">776.8</td>
+            </tr>
+            <tr>
+                <th class="text-left font-bold">Market Value Factor (%)</th>
+                <td class="font-bold">18.4</td>
+                <td class="font-bold">17.9</td>
+                <td class="font-bold">127.8</td>
+                <td class="font-bold">99.1</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Capture Price (ct/kWh)</th>
+                <td class="font-normal">1.64</td>
+                <td class="font-normal">1.60</td>
+                <td class="font-normal">11.41</td>
+                <td class="font-normal">8.85</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Base Price (ct/kWh)</th>
+                <td class="font-normal">8.91</td>
+                <td class="font-normal">8.94</td>
+                <td class="font-normal">8.93</td>
+                <td class="font-normal">8.93</td>
+            </tr>
+            <tr>
+                <th class="text-left font-bold">Autarky/ SSI (%)</th>
+                <td class="font-bold">66.4</td>
+                <td class="font-bold">61.9</td>
+                <td class="font-bold">64.0</td>
+                <td class="font-bold">64.5</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Amortisation (years)</th>
+                <td class="font-normal">8.7</td>
+                <td class="font-normal">8.1</td>
+                <td class="font-normal">9.7</td>
+                <td class="font-normal">9.3</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Self-consumption (%)</th>
+                <td class="font-normal">40.4</td>
+                <td class="font-normal">39.5</td>
+                <td class="font-normal">65.3</td>
+                <td class="font-normal">67.7</td>
+            </tr>
+            <tr>
+                <th class="text-left font-bold">NPV (&euro;)</th>
+                <td class="font-bold">14.165</td>
+                <td class="font-bold">15.996</td>
+                <td class="font-bold">10.915</td>
+                <td class="font-bold">12.279</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">ROI (%)</th>
+                <td class="font-normal">85.8</td>
+                <td class="font-normal">98.1</td>
+                <td class="font-normal">63.9</td>
+                <td class="font-normal">72.5</td>
+            </tr>
+            <tr>
+                <th class="text-left font-bold">Subsidy Cost (&euro;)</th>
+                <td class="font-bold">6.830</td>
+                <td class="font-bold">6.979</td>
+                <td class="font-bold">0</td>
+                <td class="font-bold">0</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Imported Energy (MWh)</th>
+                <td class="font-normal">2.36</td>
+                <td class="font-normal">2.67</td>
+                <td class="font-normal">2.52</td>
+                <td class="font-normal">2.48</td>
+            </tr>
+            <tr>
+                <th class="text-left font-normal">Exported Energy (MWh)</th>
+                <td class="font-normal">7.13</td>
+                <td class="font-normal">7.24</td>
+                <td class="font-normal">4.15</td>
+                <td class="font-normal">3.87</td>
+            </tr>
+        <tr>
+            <th class="text-left font-normal">Generated Energy (MWh)</th>
+            <td colspan="4" class="font-normal">11.98</td>
+        </tr>
+            <tr>
+                <th class="text-left font-bold">Curtailment Rate (%)</th>
+                <td class="font-bold">0.0</td>
+                <td class="font-bold">1.2</td>
+                <td class="font-bold">23.2</td>
+                <td class="font-bold">24.7</td>
+            </tr>
+    </tbody>
+</table>
 
-    <table>
-        <thead>
-            <tr>
-                <th rowspan="2" class="bg-blue font-bold" style="vertical-align: middle; text-align: center;">Parameter</th>
-                <th colspan="7" class="bg-blue font-bold">Technical Case</th>
-            </tr>
-            <tr>
-                <th colspan="3" class="bg-blue font-bold">Household-PV-Battery (H-PV-B)</th>
-                <th colspan="3" class="bg-blue font-bold">Household-PV (H-PV)</th>
-                <th class="bg-blue font-bold">Household (H)</th>
-            </tr>
-            <tr>
-                <th class="bg-blue text-left font-normal border-thick-bottom">Renumeration</th>
-                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
-                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
-                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
-                <th class="bg-blue font-normal border-thick-bottom">Fixed</th>
-                <th class="bg-blue font-normal border-thick-bottom">Spot-Price</th>
-                <th class="bg-blue font-normal border-thick-bottom">Zero</th>
-                <th class="bg-blue font-normal border-thick-bottom">-</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <th class="text-left font-bold border-thick-top">NPV</th>
-                <td class="font-bold border-thick-top">21,378 &euro;</td>
-                <td class="font-bold border-thick-top">18,514 &euro;</td>
-                <td class="font-bold border-thick-top">12,977 &euro;</td>
-                <td class="font-bold border-thick-top">16,199 &euro;</td>
-                <td class="font-bold border-thick-top">10,987 &euro;</td>
-                <td class="font-bold border-thick-top">4,840 &euro;</td>
-                <td class="font-bold border-thick-top">0 &euro;</td>
-            </tr>
-            <tr>
-                <th class="text-left">ROI</th>
-                <td>231.8 %</td>
-                <td>208.8 %</td>
-                <td>177.8 %</td>
-                <td>224.6 %</td>
-                <td>184.5 %</td>
-                <td>137.2 %</td>
-                <td>0.0 %</td>
-            </tr>
-            <tr>
-                <th class="text-left font-bold">Avg Export Price</th>
-                <td class="font-bold">7.78 ct/kWh</td>
-                <td class="font-bold">5.57 ct/kWh</td>
-                <td class="font-bold">0.00 ct/kWh</td>
-                <td class="font-bold">7.78 ct/kWh</td>
-                <td class="font-bold">4.21 ct/kWh</td>
-                <td class="font-bold">0.00 ct/kWh</td>
-                <td class="font-bold">0.00 ct/kWh</td>
-            </tr>
-            <tr>
-                <th class="text-left">Market Value Factor</th>
-                <td>43.5 %</td>
-                <td>62.3 %</td>
-                <td>43.3 %</td>
-                <td colspan="3">47.1 %</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Self-consumption</th>
-                <td>42.1 %</td>
-                <td>44.9 %</td>
-                <td>43.5 %</td>
-                <td colspan="3">25.8 %</td>
-                <td>0.0 %</td>
-            </tr>
-            <tr>
-                <th class="text-left">Autarky</th>
-                <td>68.9 %</td>
-                <td>70.9 %</td>
-                <td>71.1 %</td>
-                <td colspan="3">43.9 %</td>
-                <td>0.0 %</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery size</th>
-                <td>6.44 kWh</td>
-                <td>8.03 kWh</td>
-                <td>7.36 kWh</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery cost</th>
-                <td>3,220 &euro;</td>
-                <td>4,015 &euro;</td>
-                <td>3,680 &euro;</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Battery Cycles</th>
-                <td>286.8</td>
-                <td>475.5</td>
-                <td>272.8</td>
-                <td colspan="3">-</td>
-                <td>-</td>
-            </tr>
-            <tr>
-                <th class="text-left">Imported Energy</th>
-                <td>2.18 MWh</td>
-                <td>2.04 MWh</td>
-                <td>2.02 MWh</td>
-                <td colspan="3">3.93 MWh</td>
-                <td>7.00 MWh</td>
-            </tr>
-            <tr>
-                <th class="text-left">Exported Energy</th>
-                <td>6.91 MWh</td>
-                <td>6.57 MWh</td>
-                <td>6.74 MWh</td>
-                <td colspan="3">8.85 MWh</td>
-                <td>0.00 MWh</td>
-            </tr>
-            <tr>
-                <th class="text-left">Generated Energy</th>
-                <td colspan="6">11.92 MWh</td>
-                <td>-</td>
-            </tr>
-        </tbody>
-    </table>
-
-    </body>
-    </html>
-    
+</body>
+</html>

@@ -29,6 +29,8 @@ def preprocess_data(
         else:
             df.index = df.index.tz_convert("Europe/Berlin")
 
+        df = df[df.index.year == year]
+
         # Bereinigung
         df = df[~df.index.isna()]
 
@@ -52,7 +54,6 @@ def preprocess_data(
     # Alle 4 sauberen DataFrames an ihrem DatetimeIndex zusammenfügen
     df = pd.concat(clean_df_combined, axis=1, join="inner")
     df = df.fillna(0.0)
-    df = df[df.index.year == year]
 
     if interpolation_summaries:
         print(f"interpolated: {', '.join(interpolation_summaries)}")

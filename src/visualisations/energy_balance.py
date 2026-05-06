@@ -60,8 +60,12 @@ def create_monthly_energy_balance(results_dict, df_h, out_dir="dashboard_files")
     hpv_storage = [0.0] * 12
 
     # Szenario 3: H-PV-B (Haushalt + PV + Batterie)
-    # Wir nehmen "fixed" als Referenz-Batterieszenario (oder das erste verfügbare)
-    hpvb_key = "fixed" if "fixed" in results_dict else list(results_dict.keys())[0]
+    # Wir nehmen "A_Fixed_Reference" als Referenz-Batterieszenario (oder das erste verfügbare)
+    hpvb_key = (
+        "A_Fixed_Reference"
+        if "A_Fixed_Reference" in results_dict
+        else list(results_dict.keys())[0]
+    )
     df_hpvb = results_dict[hpvb_key]
 
     hpvb_import = get_monthly(df_hpvb["grid_import"])

@@ -1,14 +1,10 @@
 # src/main.py
-
-import sys
 import os
-
-# Fügt das Projekt-Hauptverzeichnis zum Python-Pfad hinzu, damit alle Module gefunden werden
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 import time
+import pickle
 import numpy as np
 import pandas as pd
+
 import config as cfgmod
 
 # Data load pipeline files
@@ -19,119 +15,116 @@ from data_loading.load_prices import load_prices
 from data_loading.pv_generation import compute_pv_generation
 from data_loading.data_preprocessing import preprocess_data
 
+# Price sensitivity processing (NEU)
+from price_sensitivity import apply_price_sensitivity
+
 # Optimization and calculation files
 from battery_optimization import run_optimization_scenarios
-from kpi_universal import compute_kpi_and_npv
+from kpi_universal import run_kpi_scenarios
 
-# Visualization and output files
-from visualisations.create_master_dashboard import create_master_dashboard
-from visualisations.configurations import create_config_table
-from visualisations.overview import create_S_F_0_table
-from visualisations.battary_behaviour import save_battery_analysis
-from visualisations.energy_balance import create_monthly_energy_balance
-from visualisations.dashboard import create_random_graphs
+# Visualization (NEU - nutzt jetzt die ausgelagerte Datei)
+from visualisations.website import build_website
 
 
-def run_scenario(location, scenario: str) -> dict:
-    # 1. Config für dieses Szenario laden
-    cfg = cfgmod.get_config(location, scenario)
+def run_simulation(
+    location, hardware_case: str, sensitivity_case: str, use_cache: bool = True
+) -> dict:
 
-    # 2. Data laden
-    spotprice = load_prices(cfg["path_spot_prices"])
-    demand = load_demand(cfg)
-    solar = load_solar(cfg["path_solar"])
-    temperature = load_temperature(cfg["path_temperature"])
+    # 1. Config für dieses Hardware-Setup laden
+    cfg = cfgmod.get_config(hardware_case)
 
-    # Preprocess and combine data
-    df = preprocess_data(spotprice, demand, solar, temperature, cfg["year"])
-    # add PV generation to df
-    df = compute_pv_generation(df, cfg)
+    # 2. Sensitivitäts-Parameter aus der config.py abrufen
+    if sensitivity_case not in cfgmod.SENSITIVITIES:
+        raise KeyError(
+            f"Unknown sensitivity '{sensitivity_case}'. Available: {list(cfgmod.SENSITIVITIES)}"
+        )
+    sens_params = cfgmod.SENSITIVITIES[sensitivity_case]
 
-    # Prepare price vectors for optimization scenarios
+    # Pfad für die Cache-Datei definieren
+    cache_dir = "results_cache"
+    os.makedirs(cache_dir, exist_ok=True)
+    cache_file = os.path.join(
+        cache_dir, f"cache_{hardware_case}_{sensitivity_case}.pkl"
+    )
+
+    # ==========================================
+    # CACHE CHECK: Daten laden oder neu berechnen
+    # ==========================================
+    if use_cache and os.path.exists(cache_file):
+        print(f"--- Lade fertiges DataFrame und Ergebnisse aus {cache_file} ---")
+        with open(cache_file, "rb") as f:
+            df, results_dict = pickle.load(f)
+    else:
+        print(f"--- Starte Daten-Pipeline [{hardware_case} | {sensitivity_case}] ---")
+        # Rohdaten laden und verarbeiten
+        spotprice = load_prices(cfg["path_spot_prices"])
+        demand = load_demand(cfg)
+        solar = load_solar(cfg["path_solar"])
+        temperature = load_temperature(cfg["path_temperature"])
+
+        df = preprocess_data(spotprice, demand, solar, temperature, cfg["year"])
+
+        # PV-Generierung hinzufügen
+        # cfg["pv_enabled"] = True
+        # cfg["battery_enabled"] = True
+        df = compute_pv_generation(df, cfg)
+
+        # --- SENSITIVITÄT AUF SPOTPREIS ANWENDEN ---
+        df["spotprice"] = apply_price_sensitivity(df, cfg, sens_params)
+
+    # ==========================================
+    # REGULATION CASES DEFINIEREN
+    # ==========================================
     T_aligned = len(df)
-    vec_fixed = np.full(T_aligned, float(cfg.get("feed_in_price_eur_per_kwh", 0.0778)))
-    vec_zero = np.zeros(T_aligned, dtype=float)
-    vec_spot = df["spotprice"].to_numpy(dtype=float)
-    price_scenarios = {"fixed": vec_fixed, "spot": vec_spot, "zero": vec_zero}
+    import_fix = np.full(T_aligned, float(cfg.get("power_price_eur_per_kwh", 0.37)))
+    export_fix = np.full(T_aligned, float(cfg.get("feed_in_price_eur_per_kwh", 0.0778)))
 
-    kpi_summary_list = []
+    # Der veränderte Spotpreis dient als neue Basis
+    spot_vector = df["spotprice"].to_numpy(dtype=float)
+    x_cent = float(cfg.get("grid_fee_eur_per_kwh", 0.23))
+    import_spot_plus_x = spot_vector + x_cent
 
-    print("Calculating different technical cases and scenarios...")
-    # ==========================================
-    # CASE 1: Nur Haushalt (H)
-    # ==========================================
-    cfg["pv_enabled"] = False
-    cfg["battery_enabled"] = False
-
-    # Fill in df_h with default values (no optimization, no PV generation)
-    df_h = df.copy()
-    df_h["generation"] = 0.0
-    df_h["grid_import"] = df_h["demand"]
-    df_h["grid_export"] = 0.0
-
-    # KPI_calculation for H (no PV, no battery)
-    kpi_h = compute_kpi_and_npv(df_h, cfg, vec_zero, label="H (Nur Haushalt)")
-    kpi_summary_list.append(kpi_h)
+    regulation_cases = {
+        "A_Fixed_Reference": {"import": import_fix, "export": export_fix},
+        "B_Dynamic_Import": {"import": import_spot_plus_x, "export": export_fix},
+        "C_Dynamic_Export": {"import": import_fix, "export": spot_vector},
+        "D_Full_Market": {"import": import_spot_plus_x, "export": spot_vector},
+    }
 
     # ==========================================
-    # CASE 2: Haushalt + PV (H-PV) -> 3x RECHNEN
+    # OPTIMIERUNG (Nur wenn Cache nicht greift)
     # ==========================================
-    cfg["pv_enabled"] = True
+    if not (use_cache and os.path.exists(cache_file)):
+        print("Berechne Optimierung unter den 4 verschiedenen Regulierungen...")
+        results_dict = run_optimization_scenarios(df, cfg, regulation_cases)
 
-    # Fill in df_hpv with calculated values (no optimization, but PV generation)
-    df_hpv = df.copy()
-    df_hpv["grid_import"] = np.maximum(0, df_hpv["demand"] - df_hpv["generation"])
-    df_hpv["grid_export"] = np.maximum(0, df_hpv["generation"] - df_hpv["demand"])
-
-    # KPI_calculation for HPV (PV, no battery)
-    for s_name, price_vec in price_scenarios.items():
-        kpi = compute_kpi_and_npv(df_hpv, cfg, price_vec, label=f"H-PV_{s_name}")
-        kpi_summary_list.append(kpi)
+        with open(cache_file, "wb") as f:
+            pickle.dump((df, results_dict), f)
+        print(f"--- Daten und Ergebnisse in {cache_file} gespeichert ---")
 
     # ==========================================
-    # CASE 3: Haushalt + PV + Batterie (H-PV-B)
+    # FINANZEN (KPIs) AUSWERTEN
     # ==========================================
-    cfg["battery_enabled"] = True
-    df_hpvb = df.copy()
-
-    # BEISPIEL: Dynamischer Importpreis (z.B. Spotpreis + Netzentgelte)
-    # import_vec = df_hpvb["spotprice"].to_numpy() + 0.15
-
-    # Aufruf mit übergebenem Importvektor (None = greift auf Config Fixpreis zurück)
-    results_dict = run_optimization_scenarios(df_hpvb, cfg, import_price_vector=None)
-
-    # Finanzen auswerten
-    for s_name, df_result in results_dict.items():
-        kpi = compute_kpi_and_npv(df_result, cfg, price_scenarios[s_name], label=s_name)
-        kpi_summary_list.append(kpi)
+    kpi_summary_list = run_kpi_scenarios(results_dict, cfg, regulation_cases)
+    summary_df_full = pd.DataFrame(kpi_summary_list).set_index("Regulation Case")
 
     # ==========================================
-    # 4. Ergebnisse zusammenführen
+    # VISUALISIERUNGEN (ausgelagert in build_website.py)
     # ==========================================
-    summary_df_full = pd.DataFrame(kpi_summary_list).set_index("Technical Case")
+    scenario_title = f"{hardware_case} | {sensitivity_case}"
 
-    # Visualisierungen aufrufen
-    print("Creating dashboards and Tables...")
-    create_S_F_0_table(summary_df_full, cfg)
-    create_config_table(cfg)
-    save_battery_analysis(results_dict, summary_df_full)
-    create_monthly_energy_balance(results_dict, df)
-    create_random_graphs(df, cfg)
-
-    # 2. Liste deiner bereits generierten HTML-Dateien im dashboard_files Ordner
-    my_plots = [
-        "S_F_0_results.html",
-        "System_Config.html",
-        "Battery_Analysis.html",
-        "Monthly_Energy_Balance.html",
-        "random_graphen.html",
-    ]
-
-    # 3. Master Dashboard bauen
-    create_master_dashboard(my_plots, cfg, location, scenario)
+    build_website(
+        location=location,
+        summary_df_full=summary_df_full,
+        cfg=cfg,
+        results_dict=results_dict,
+        df=df,
+        scenario_title=scenario_title,
+    )
 
     return {
-        "scenario_name": scenario,  # Das ist das globale Szenario aus der Config
+        "hardware_case": hardware_case,
+        "sensitivity_case": sensitivity_case,
         "kpi_full": summary_df_full,
         "timeseries_battery": results_dict,
     }
@@ -140,14 +133,24 @@ def run_scenario(location, scenario: str) -> dict:
 def main():
     t0 = time.perf_counter()
 
-    # SZENARIO DEFINITION
-    scenario = "Standard Household"
-    location = "Berlin"
+    location = "Berlin"  # Aktuell wird die Location nicht genutzt
+    hardware_case = "Standard Household"
 
-    out = run_scenario(location, scenario)
+    # Hier legst du fest, welche Sensitivitäten im Batch-Run durchgerechnet werden sollen
+    sensitivities_to_run = ["Base", "High_Volatility"]
+
+    all_results = {}
+
+    for sens in sensitivities_to_run:
+
+        print(f"STARTE SIMULATION: {hardware_case} | {sens}")
+        # use_cache=True greift sofort auf fertige PKL-Dateien zu,
+        # falls die Kombination aus Hardware + Sensitivität schon mal gerechnet wurde!
+        out = run_simulation(location, hardware_case, sens, use_cache=True)
+        all_results[sens] = out
 
     t1 = time.perf_counter()
-    print(f"✅ Gesamtlaufzeit: {t1 - t0:.3f} s")
+    print(f"\nGesamtlaufzeit: {t1 - t0:.3f} s")
 
 
 if __name__ == "__main__":

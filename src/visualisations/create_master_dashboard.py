@@ -78,7 +78,10 @@ def create_master_dashboard(
     </html>
     """
 
-    filename = f"MASTER_{location}_{scenario}_{year}.html"
+    # Entfernt das Pipe-Zeichen und ersetzt es durch einen Unterstrich für den Dateinamen
+    safe_scenario = scenario.replace(" | ", "_").replace("|", "_")
+
+    filename = f"MASTER_{location}_{safe_scenario}_{year}.html"
     master_path = os.path.join(output_dir, filename)
     with open(master_path, "w", encoding="utf-8") as f:
         f.write(html_content)

@@ -2,107 +2,176 @@ import pandas as pd
 import numpy as np
 
 
+def run_kpi_scenarios(results_dict: dict, config: dict, price_scenarios: dict) -> list:
+    """
+    Analog zur Optimierung: Diese Funktion iteriert über alle Ergebnisse
+    und berechnet die KPIs einheitlich auf Basis des Szenario-Dictionarys.
+    """
+    kpi_list = []
+    for case, df_res in results_dict.items():
+        # Extrahiert beide Vektoren für das aktuelle Szenario exakt aus dem Dictionary
+        import_vec = price_scenarios[case]["import"]
+        export_vec = price_scenarios[case]["export"]
+
+        # Berechnet die KPIs
+        kpi = compute_kpi_and_npv(
+            df_res,
+            config,
+            import_price_vector=import_vec,
+            export_price_vector=export_vec,
+            label=case,
+        )
+        kpi_list.append(kpi)
+
+    return kpi_list
+
+
 def compute_kpi_and_npv(
-    df: pd.DataFrame, config: dict, export_price_vector: np.ndarray, label: str
+    df: pd.DataFrame,
+    config: dict,
+    import_price_vector: np.ndarray,
+    export_price_vector: np.ndarray,
+    label: str,
 ) -> dict:
     """
-    Die einzige, universelle Funktion zur Berechnung aller KPIs und des NPVs.
-    Funktioniert für H, H-PV und H-PV-B gleichermaßen.
+    Universelle Funktion zur Berechnung aller KPIs, des NPVs und der Systemeffekte.
+    Berücksichtigt reale Cashflows und stündlich dynamische Import-/Exportpreise.
     """
-    # 1. Physikalische Summen
-    total_gen = df["generation"].sum() if "generation" in df.columns else 0.0
-    total_demand = df["demand"].sum()
-    grid_import = df["grid_import"].sum()
-    grid_export = df["grid_export"].sum()
 
-    # Eigenverbrauch (Erzeugung minus das, was ins Netz geht)
-    pv_self_consumed = max(total_gen - grid_export, 0.0)
-    scr = (pv_self_consumed / total_gen) if total_gen > 0 else 0.0
-    ssi = (1.0 - (grid_import / total_demand)) if total_demand > 0 else 0.0
+    # --- 0. Preisvektoren direkt aus den übergebenen Argumenten setzen ---
+    p_buy = import_price_vector
+    p_sell = export_price_vector
 
-    # 2. Batterie-Metriken (Fallback auf 0, wenn keine Batterie da ist)
+    p_spot = df["spotprice"].to_numpy()
+
+    # --- 1. Physikalische Summen & Energiebilanz ---
+    P_gen = df["generation"].to_numpy()
+    P_load = df["demand"].to_numpy()
+    P_import = df["grid_import"].to_numpy()
+    P_export = df["grid_export"].to_numpy()
+
+    E_gen = P_gen.sum()
+    E_load = P_load.sum()
+    E_import = P_import.sum()
+    E_export = P_export.sum()
+
+    # Eigenverbrauch (Self-Consumption) & Autarkie (Self-Sufficiency Index - SSI)
+    E_self_consumed = max(E_gen - E_export, 0.0)
+    SCR = (E_self_consumed / E_gen) if E_gen > 0 else 0.0
+    SSI = (1.0 - (E_import / E_load)) if E_load > 0 else 0.0
+
+    # Curtailment Rate (r_curt)
+    E_pot = E_gen
+    E_curt = df["curtailment"].to_numpy().sum()
+    r_curt = (E_curt / E_pot) if E_pot > 0 else 0.0
+
+    # --- 2. Batterie-Metriken ---
     if "optimized_E_max" in df.columns:
-        e_max = float(df["optimized_E_max"].iloc[0])
+        E_max = float(df["optimized_E_max"].iloc[0])
         throughput = (df.get("batt_charge", 0) + df.get("batt_discharge", 0)).sum()
-        eq_cycles = (throughput / (2 * e_max)) if e_max > 0 else 0.0
+        eq_cycles = (throughput / (2 * E_max)) if E_max > 0 else 0.0
     else:
-        e_max = 0.0
+        E_max = 0.0
         eq_cycles = 0.0
 
-    # 3. Erlöse berechnen (Stundenscharfe Multiplikation mit dem übergebenen Preis-Vektor für NPV)
-    realized_revenue = (df["grid_export"] * export_price_vector).sum()
-    system_capture_price = (realized_revenue / grid_export) if grid_export > 0 else 0.0
+    # --- 3. Systemeffekte (Fiscal Burden & Market Value) ---
+    # Capture Price (CP), Base Price (BP) und Capture Rate (CR)
 
-    # 3.1 THEORETISCHER MARKET VALUE FACTOR (Immer auf Basis des Spotpreises!)
-    if "spotprice" in df.columns and grid_export > 0:
-        # Durchschnittlicher Börsenpreis des gesamten Jahres
-        mean_spotprice = df["spotprice"].mean()
-
-        # Theoretischer Erlös, WENN alles zum Spotpreis verkauft worden wäre
-        theoretical_spot_revenue = (df["grid_export"] * df["spotprice"]).sum()
-        theoretical_capture_price = theoretical_spot_revenue / grid_export
-
-        # Market Value Factor = Capture Price / Durchschnittspreis
-        market_value_factor = (
-            (theoretical_capture_price / mean_spotprice) * 100.0
-            if mean_spotprice > 0
-            else 0.0
-        )
+    if E_export > 0 and p_spot.any():
+        CP = (P_export * p_spot).sum() / E_export
+        # CP = (P_gen * p_spot).sum() / E_gen
+        BP = p_spot.mean()
+        CR = (CP / BP) if BP > 0 else 0.0
     else:
-        market_value_factor = 0.0
+        CP = 0.0
+        BP = 0.0
+        CR = 0.0
 
-    # 4. CAPEX (Investitionskosten)
-    pv_capex = (
-        float(config.get("capex_eur", 0.0)) if config.get("pv_enabled", False) else 0.0
-    )
-    batt_capex = e_max * float(config.get("batt_capex_per_kwh", 500.0))
-    total_capex = pv_capex + batt_capex
+    # Jährliche Subventionskosten (S_n) durch Einspeisevergütungen über Marktwert
+    S_n = ((p_sell - p_spot) * P_export).sum()
 
-    # 5. NPV Parameter
-    project_lifetime_years = int(config.get("project_lifetime_years", 20))
-    r = float(config.get("discount_rate", 0.0327))
-    degradation = float(config.get("degradation", 0.005)) if pv_capex > 0 else 0.0
-    opex = total_capex * float(config.get("opex_rate", 0.01))
+    # --- 4. CAPEX & OPEX ---
+    pv_capex = float(config.get("capex_eur", 0.0))
+    batt_capex = E_max * float(config.get("batt_capex_per_kwh", 500.0))
+    CAPEX_total = pv_capex + batt_capex
 
-    p_buy = float(config.get("power_price_eur_per_kwh", 0.396))
-    e_esc = float(config.get("price_escalation", 0.02))
+    OPEX_annual = pv_capex * float(config.get("pv_opex_rate", 0.01))
 
-    # Ersparnisse im 1. Jahr (Kosten ohne Anlage minus Kosten mit Anlage)
-    cost_no_pv = total_demand * p_buy
-    cost_current = grid_import * p_buy
-    savings_y1 = cost_no_pv - cost_current
+    # --- 5. Cashflows (Real Economic Terms) ---
+    # Der Basis-Preis des Haushalts ohne PV und ohne Tarifwechsel (Status Quo)
+    p_base = float(config.get("power_price_eur_per_kwh", 0.37))
 
-    # 6. NPV Schleife
-    npv_sum = -total_capex
-    for t in range(1, project_lifetime_years + 1):
-        disc_factor = (1 + r) ** t
-        deg_factor = (1 - degradation) ** (t - 1)
-        price_factor = (1 + e_esc) ** (t - 1)
+    # Kosten, die der Haushalt GANZ OHNE Anlage hätte (7000 kWh * 37 Cent)
+    baseline_costs = (P_load * p_base).sum()
 
-        curr_savings = savings_y1 * deg_factor * price_factor
-        curr_revenue = realized_revenue * deg_factor * price_factor
-        curr_opex = opex * (1.02 ** (t - 1))  # Annahme: 2% Opex-Inflation
+    # Tatsächliche Kosten für den restlichen Netzbezug im aktuellen Szenario
+    actual_import_costs = (P_import * p_buy).sum()
 
-        cashflow = curr_savings + curr_revenue - curr_opex
-        npv_sum += cashflow / disc_factor
+    # Die echte Ersparnis = Status Quo Kosten MINUS neue Restkosten
+    # (Das belohnt jetzt sowohl den Eigenverbrauch als auch den günstigeren Zukauf!)
+    avoided_costs = baseline_costs - actual_import_costs
 
-    roi = ((npv_sum + total_capex) / total_capex) * 100.0 if total_capex > 0 else 0.0
+    export_revenues = (P_export * p_sell).sum()
 
-    # 7. Standardisiertes Ausgabe-Dictionary für die Tabellen
+    # Konstanter jährlicher Cashflow CF_n (Keine nominale Inflation/Degradation!)
+    CF_n = avoided_costs + export_revenues - OPEX_annual
+
+    # --- 6. NPV und S_total Berechnung (Barwertmethode) ---
+    N = int(config.get("project_lifetime_years", 20))
+    r = float(config.get("discount_rate", 0.025))  # Angepasst auf 2.5% Fallback
+    batt_lifetime = int(config.get("batt_lifetime_years", 10.0))
+
+    NPV = -CAPEX_total
+    S_total = 0.0  # Fiscal Burden Barwert
+    for n in range(1, N + 1):
+        disc_factor = (1 + r) ** n
+        NPV += CF_n / disc_factor
+        S_total += S_n / disc_factor
+
+        # Re-Investition der Batterie am Ende ihrer Lebensdauer (Jahr 10) abziehen
+        if n == batt_lifetime and n < N:
+            NPV -= batt_capex / disc_factor
+
+    ROI = (NPV / CAPEX_total) * 100.0 if CAPEX_total > 0 else 0.0
+
+    # --- 6.5 Dynamische Amortisationszeit (Precise mit Nachkommastelle) ---
+    dynamic_payback = float("inf")
+    cumulative_pv = 0.0
+    previous_cumulative_pv = 0.0
+
+    if CF_n > 0:  # Die Berechnung ergibt nur Sinn bei positiven Cashflows
+        for year in range(1, N + 1):
+            discounted_cf = CF_n / ((1 + r) ** year)
+            cumulative_pv += discounted_cf
+
+            if cumulative_pv >= CAPEX_total:
+                # Lineare Interpolation für die genaue Nachkommastelle
+                remaining_to_cover = CAPEX_total - previous_cumulative_pv
+                fraction = remaining_to_cover / discounted_cf
+                dynamic_payback = round((year - 1) + fraction, 1)
+                break
+
+            previous_cumulative_pv = cumulative_pv
+
+    # --- 7. Standardisiertes Ausgabe-Dictionary ---
     return {
-        "Technical Case": label,
-        "Opt. Battery (kWh)": round(e_max, 2),
-        "Gen (MWh)": round(total_gen / 1000, 2),
-        "Import (MWh)": round(grid_import / 1000, 2),
-        "Export (MWh)": round(grid_export / 1000, 2),
-        "Self-Cons. (%)": round(scr * 100, 1),
-        "Autarky (%)": round(ssi * 100, 1),
+        "Regulation Case": label,
+        "Opt. Battery (kWh)": round(E_max, 2),
+        "Gen (MWh)": round(E_gen / 1000, 2),
+        "Import (MWh)": round(E_import / 1000, 2),
+        "Export (MWh)": round(E_export / 1000, 2),
+        "Self-Cons. (%)": round(SCR * 100, 1),
+        "Autarky (%)": round(SSI * 100, 1),
         "Cycles": round(eq_cycles, 1),
-        "Total Capex (EUR)": round(total_capex, 0),
-        "NPV (EUR)": round(npv_sum, 0),
-        "ROI (%)": round(roi, 1),
-        "Export Price (ct/kWh)": round(system_capture_price * 100, 2),
-        "Market Value Factor (%)": round(market_value_factor, 1),  # <--- NEU
-        "Savings (EUR)": round(savings_y1, 0),
-        "Revenue (EUR)": round(realized_revenue, 0),
+        "Total Capex (EUR)": round(CAPEX_total, 0),
+        "NPV (EUR)": round(NPV, 0),
+        "ROI (%)": round(ROI, 1),
+        "Payback (years)": (
+            dynamic_payback if dynamic_payback != float("inf") else "> 20"
+        ),
+        "Capture Price (ct/kWh)": round(CP * 100, 2),
+        "Capture Rate (%)": round(CR * 100, 1),
+        "Fiscal Burden (EUR)": round(S_total, 0),
+        "Curtailment (%)": round(r_curt * 100, 1),
+        "Annual CF (EUR)": round(CF_n, 0),
     }

@@ -1,22 +1,33 @@
 # src/config.py
 
-# --- BASE CONFIGURATION (Die "Maximale" Ausstattung) ---
+# ==========================================
+# BASE CONFIGURATION (inkl. Standort Berlin)
+# ==========================================
 BASE_CONFIG = {
+    # --- Time & Location ---
     "year": 2025,
-    # Demand
+    "location_name": "Berlin",
+    "tz": "Europe/Berlin",
+    "lat": 52.5200,
+    "lon": 13.4050,
+    # --- Data Paths ---
+    "path_solar": "data/solar/Solar_Berlin.txt",
+    "path_temperature": "data/temperature/Temperature_Berlin.txt",
+    "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
+    # --- Demand ---
     "annual_kwh": 7000.0,
     "profile": "h0_dyn",
-    # PV system (wird in 'H' ignoriert)
+    # --- PV System ---
     "tilt_deg": 30.0,
     "azimuth_deg": 180.0,
     "dc_kwp": 10.0,
     "ac_kw": 10.0,
     "gamma_pdc": -0.003,
     "wind_speed_mps": 1.0,
-    "degradation": 0.005,
     "capex_eur": 13000.0,
-    "opex_rate": 0.01,
-    # Battery parameters (werden in 'H' und 'H-PV' ignoriert)
+    "opex_rate": 0.015,
+    "feed_in_limit_factor": 0.6,
+    # --- Battery Parameters ---
     "batt_capex_per_kwh": 500.0,
     "batt_lifetime_years": 10.0,
     "max_batt_limit_kwh": 20.0,
@@ -24,80 +35,69 @@ BASE_CONFIG = {
     "batt_P_dis_max_kw": 5.0,
     "batt_eta_ch": 0.95,
     "batt_eta_dis": 0.95,
-    "batt_soc0_frac": 0.0,
-    # Economics (Defaults)
-    "power_price_eur_per_kwh": 0.396,
-    "price_escalation": 0.02,
-    "feed_in_price_eur_per_kwh": 0.0778,
-    "discount_rate": 0.0327,
+    "batt_soc_min_frac": 0.10,  # 10% minimaler SoC
+    "batt_soc_max_frac": 0.90,  # 90% maximaler SoC
+    # --- Grid & Economics ---
+    "grid_power_limit_kw": 30.0,
+    "discount_rate": 0.025,
     "project_lifetime_years": 20,
-    "grid_power_limit_kw": 10,
-    # Solver
+    # --- Regulatory Settings & Base Prices ---
+    "power_price_eur_per_kwh": 0.37,
+    "feed_in_price_eur_per_kwh": 0.0778,
+    "grid_fee_eur_per_kwh": 0.23,
+    # --- Solver ---
     "lp_solver": "highs",
     "solver_tee": False,
 }
 
-# --- SCENARIOS (Überschreiben nur das, was abweicht) ---
-SCENARIOS = {
+# ==========================================
+# HARDWARE CASES
+# (Überschreiben nur das, was vom Standardhaushalt abweicht)
+# ==========================================
+HARDWARE_CASES = {
     "Standard Household": {
         # Nutzt exakt die BASE_CONFIG
     },
-    "S2_lower_price": {
-        "power_price_eur_per_kwh": 0.30,
-    },
     "Balkonkraftwerk": {
         "discount_rate": 0.05,
-        "tilt_deg": 30,
-        "dc_kwp": 0.8,  # Balkonkraftwerk Anpassung
-        "ac_kw": 0.6,
-        "annual_kwh": 3000,
-        "feed_in_price_eur_per_kwh": 0.0,  # Keine Vergütung
-        "capex_eur": 600,
-        "project_lifetime_years": 10,
+        # Here ther could be new parameters for simulation extenstion
     },
 }
 
-CASES = {
-    "Berlin": {
-        "tz": "Europe/Berlin",
-        "lat": 52.5200,
-        "lon": 13.4050,
-        "path_solar": "data/solar/Solar_Berlin.txt",
-        "path_temperature": "data/temperature/Temperature_Berlin.txt",
-        "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
-    },
-    "San Francisco": {
-        "tz": "America/Los_Angeles",
-        "lat": 37.6439,
-        "lon": 122.2459,
-        "path_solar": "data/solar/Solar_Berlin.txt",
-        "path_temperature": "data/temperature/mock_temperature_san_fransisco.txt",
-        "path_spot_prices": "data/prices/Prices_Berlin_Europe.csv",
-    },
+# ==========================================
+# SENSITIVITIES DEFINITION
+# ==========================================
+# dp = Absolute Preisanpassung (in EUR/kWh, z.B. +0.05 für +5 Cent)
+# alpha = Volatilitätsskalierung (1.0 = normal, 1.5 = 50% mehr Spread)
+# gamma = Kannibalisierungsfaktor (0.0 = keine, 0.3 = 30% Abschlag bei Max. PV)
+
+SENSITIVITIES = {
+    "Base": {"dp": 0.0, "alpha": 1.0, "gamma": 0.0},
+    "High_Level": {"dp": 0.05, "alpha": 1.0, "gamma": 0.0},
+    "High_Volatility": {"dp": 0.0, "alpha": 1.5, "gamma": 0.0},
+    "High_Cannibalization": {"dp": 0.0, "alpha": 1.0, "gamma": 0.3},
+    "Composite_Future": {"dp": -0.02, "alpha": 1.3, "gamma": 0.2},
 }
 
-# src/config.py
 
-
-def get_config(location: str, scenario: str) -> dict:
+# ==========================================
+# CONFIG GETTER
+# ==========================================
+def get_config(hardware_case: str) -> dict:
     """
-    Kombiniert die Basis-Konfiguration mit dem gewählten Szenario
-    und den spezifischen Standort-Daten.
+    Kombiniert die Basis-Konfiguration mit dem gewählten Hardware-Case.
+    Der Standort ist nun fest in der Base-Config verankert.
     """
-    if scenario not in SCENARIOS:
-        raise KeyError(f"Unknown scenario '{scenario}'. Available: {list(SCENARIOS)}")
-    if location not in CASES:
-        raise KeyError(f"Unknown location '{location}'. Available: {list(CASES)}")
+    if hardware_case not in HARDWARE_CASES:
+        raise KeyError(
+            f"Unknown hardware case '{hardware_case}'. Available: {list(HARDWARE_CASES)}"
+        )
 
-    # 1. Base Copy (Holt die Defaults)
+    # 1. Base Copy (Holt alle Defaults inkl. Standort Berlin)
     cfg = BASE_CONFIG.copy()
 
-    # 2. Location Overrides anwenden (Überschreibt Zeitzone, Spalten, Jahre)
-    cfg.update(CASES[location])
-    cfg["location_name"] = location
-
-    # 3. Scenario Overrides anwenden (Überschreibt Technik, Preise, etc.)
-    cfg.update(SCENARIOS[scenario])
-    cfg["scenario_name"] = scenario
+    # 2. Hardware Overrides anwenden
+    cfg.update(HARDWARE_CASES[hardware_case])
+    cfg["hardware_case"] = hardware_case
 
     return cfg

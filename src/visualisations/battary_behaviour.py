@@ -18,7 +18,9 @@ def save_battery_analysis(results_dict, summary_df, out_dir="dashboard_files"):
     scenarios = [name for name in results_dict.keys() if name != "hpv"]
 
     # Referenz-Szenario für den Spotpreis (z.B. "fixed" oder das erste verfügbare)
-    ref_scen = "fixed" if "fixed" in results_dict else scenarios[0]
+    ref_scen = (
+        "A_Fixed_Reference" if "A_Fixed_Reference" in results_dict else scenarios[0]
+    )
 
     # Subplots definieren: 3 Zeilen. Zeile 2 und 3 erstrecken sich über beide Spalten (colspan=2)
     fig = make_subplots(
