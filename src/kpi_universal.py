@@ -49,6 +49,10 @@ def compute_kpi_and_npv(
     P_load = df["demand"].to_numpy()
     P_import = df["grid_import"].to_numpy()
     P_export = df["grid_export"].to_numpy()
+    P_curt = df["curtailment"].to_numpy()
+
+    # Zählt die Stunden, in denen gleichzeitig Strom importiert und exportiert wird
+    simultaneous_io_hours = np.sum((P_import > 0) & (P_export > 0))
 
     E_gen = P_gen.sum()
     E_load = P_load.sum()
@@ -78,8 +82,8 @@ def compute_kpi_and_npv(
     # Capture Price (CP), Base Price (BP) und Capture Rate (CR)
 
     if E_export > 0 and p_spot.any():
-        CP = (P_export * p_spot).sum() / E_export
-        # CP = (P_gen * p_spot).sum() / E_gen
+        # CP = (P_export * p_spot).sum() / E_export
+        CP = ((P_gen - P_curt) * p_spot).sum() / E_gen
         BP = p_spot.mean()
         CR = (CP / BP) if BP > 0 else 0.0
     else:
@@ -121,37 +125,52 @@ def compute_kpi_and_npv(
     r = float(config.get("discount_rate", 0.025))  # Angepasst auf 2.5% Fallback
     batt_lifetime = int(config.get("batt_lifetime_years", 10.0))
 
-    NPV = -CAPEX_total
-    S_total = 0.0  # Fiscal Burden Barwert
-    for n in range(1, N + 1):
-        disc_factor = (1 + r) ** n
-        NPV += CF_n / disc_factor
-        S_total += S_n / disc_factor
+    # Berechnung des Rentenbarwertfaktors (Present Value Factor) für jährliche Flüsse
+    PV_factor = sum(1 / ((1 + r) ** n) for n in range(1, N + 1))
 
-        # Re-Investition der Batterie am Ende ihrer Lebensdauer (Jahr 10) abziehen
-        if n == batt_lifetime and n < N:
-            NPV -= batt_capex / disc_factor
+    # A. Discounted CAPEX (Initiale Kosten + Abgezinster Batterie-Austausch im Jahr 10)
+    disc_batt_replace = (
+        (batt_capex / ((1 + r) ** batt_lifetime)) if batt_lifetime < N else 0.0
+    )
+    PV_CAPEX = CAPEX_total + disc_batt_replace
+
+    # B. Discounted OPEX (Abgezinste jährliche Betriebskosten)
+    PV_OPEX = OPEX_annual * PV_factor
+
+    # C. Discounted Revenues (Abgezinste Erlöse und Ersparnisse)
+    PV_Export = export_revenues * PV_factor
+    PV_Saved = avoided_costs * PV_factor
+
+    # D. NPV (Net Present Value)
+    # Die Summe dieser vier Barwerte ergibt exakt den NPV!
+    NPV = -PV_CAPEX - PV_OPEX + PV_Export + PV_Saved
+
+    # Fiscal Burden Barwert
+    S_total = 0.0
+    for n in range(1, N + 1):
+        S_total += S_n / ((1 + r) ** n)
 
     ROI = (NPV / CAPEX_total) * 100.0 if CAPEX_total > 0 else 0.0
 
-    # --- 6.5 Dynamische Amortisationszeit (Precise mit Nachkommastelle) ---
+    # --- 6.5 Dynamische Amortisationszeit ---
     dynamic_payback = float("inf")
     cumulative_pv = 0.0
     previous_cumulative_pv = 0.0
 
-    if CF_n > 0:  # Die Berechnung ergibt nur Sinn bei positiven Cashflows
+    if CF_n > 0:
         for year in range(1, N + 1):
             discounted_cf = CF_n / ((1 + r) ** year)
             cumulative_pv += discounted_cf
 
             if cumulative_pv >= CAPEX_total:
-                # Lineare Interpolation für die genaue Nachkommastelle
                 remaining_to_cover = CAPEX_total - previous_cumulative_pv
                 fraction = remaining_to_cover / discounted_cf
                 dynamic_payback = round((year - 1) + fraction, 1)
                 break
 
             previous_cumulative_pv = cumulative_pv
+
+    # print(simultaneous_io_hours)
 
     # --- 7. Standardisiertes Ausgabe-Dictionary ---
     return {
@@ -163,7 +182,11 @@ def compute_kpi_and_npv(
         "Self-Cons. (%)": round(SCR * 100, 1),
         "Autarky (%)": round(SSI * 100, 1),
         "Cycles": round(eq_cycles, 1),
-        "Total Capex (EUR)": round(CAPEX_total, 0),
+        # --- NEU: Discounted Cashflow Komponenten für das Diagramm ---
+        "CAPEX (EUR)": round(PV_CAPEX, 0),
+        "OPEX (EUR)": round(PV_OPEX, 0),
+        "Export Revenue (EUR)": round(PV_Export, 0),
+        "Saved Import (EUR)": round(PV_Saved, 0),
         "NPV (EUR)": round(NPV, 0),
         "ROI (%)": round(ROI, 1),
         "Payback (years)": (
@@ -174,4 +197,5 @@ def compute_kpi_and_npv(
         "Fiscal Burden (EUR)": round(S_total, 0),
         "Curtailment (%)": round(r_curt * 100, 1),
         "Annual CF (EUR)": round(CF_n, 0),
+        "Simultaneous IO (h)": int(simultaneous_io_hours),
     }

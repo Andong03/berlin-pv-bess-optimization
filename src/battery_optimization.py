@@ -94,6 +94,12 @@ def optimize_battery_dispatch(
 
     # Constraints
 
+    # Curtailment darf die PV-Generation nicht überschreiten
+    def curtailment_limit_rule(m, t):
+        return m.curtailment[t] <= pv[t]
+
+    m.curtailment_limit = pyo.Constraint(m.T, rule=curtailment_limit_rule)
+
     def balance_rule(m, t):
         # Source = Sink (Eingänge = Ausgänge + Verluste durch Curtailment)
         return (

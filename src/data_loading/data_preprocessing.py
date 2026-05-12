@@ -1,5 +1,6 @@
 import os
 import pandas as pd
+import numpy as np  # <-- NEU: numpy importieren für np.nan
 
 
 def preprocess_data(
@@ -14,11 +15,15 @@ def preprocess_data(
     names = ["spotprice", "demand", "solar", "temperature"]
     clean_df_combined = []
     interpolation_summaries = []
+
     # Zeitzonen, Duplikate & Lücken für alle 4 Quellen identisch bereinigen
     for i, df in enumerate(df_combined):
 
-        # Fehlerwerte durch NaN ersetzen
-        df = df.replace([-999, -9999, -1000], pd.NA)
+        # 1. ZUERST alle Spalten in numerische Werte umwandeln (macht "-999" zu -999.0)
+        df = df.apply(pd.to_numeric, errors="coerce")
+
+        # 2. DANN Fehlerwerte durch NaN ersetzen (np.nan funktioniert besser mit floats als pd.NA)
+        df = df.mask(df < -50, np.nan)
 
         # Zeitzonen-Management
         if df.index.tz is None:
@@ -33,9 +38,6 @@ def preprocess_data(
 
         # Bereinigung
         df = df[~df.index.isna()]
-
-        # Alle Spalten zwingend in numerische Werte umwandeln
-        df = df.apply(pd.to_numeric, errors="coerce")
 
         # Resampling auf exakt 1 Stunde
         df = df.select_dtypes(include="number").resample("1h").mean()
@@ -54,6 +56,10 @@ def preprocess_data(
     # Alle 4 sauberen DataFrames an ihrem DatetimeIndex zusammenfügen
     df = pd.concat(clean_df_combined, axis=1, join="inner")
     df = df.fillna(0.0)
+
+    # 3. NEU: Physisch unmögliche negative Strahlungswerte abfangen (z.B. durch unkalibrierte Sensoren nachts)
+    if "global_irr" in df.columns:
+        df.loc[df["global_irr"] < 0, "global_irr"] = 0
 
     if interpolation_summaries:
         print(f"interpolated: {', '.join(interpolation_summaries)}")

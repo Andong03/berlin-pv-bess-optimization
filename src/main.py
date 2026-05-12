@@ -86,10 +86,10 @@ def run_simulation(
     import_spot_plus_x = spot_vector + x_cent
 
     regulation_cases = {
-        "A_Fixed_Reference": {"import": import_fix, "export": export_fix},
-        "B_Dynamic_Import": {"import": import_spot_plus_x, "export": export_fix},
-        "C_Dynamic_Export": {"import": import_fix, "export": spot_vector},
-        "D_Full_Market": {"import": import_spot_plus_x, "export": spot_vector},
+        "A: Fixed Reference": {"import": import_fix, "export": export_fix},
+        "B: Dynamic Import": {"import": import_spot_plus_x, "export": export_fix},
+        "C: Dynamic Export": {"import": import_fix, "export": spot_vector},
+        "D: Full Market": {"import": import_spot_plus_x, "export": spot_vector},
     }
 
     # ==========================================
@@ -123,8 +123,36 @@ def run_simulation(
         scenario_title=scenario_title,
     )
 
-    df["temperature"].plot(figsize=(10, 4), color="#c0392b", ylabel="Temperatur [°C]")
-    plt.show()
+    def find_volatile_negative_price_events(
+        df, spot_col="spotprice", neg_threshold=-0.02, top_n=10
+    ):
+        """
+        Finds days with highly fluctuating spot prices that also feature
+        significant negative prices.
+        """
+        # 1. Ensure the index is a datetime object
+        if not pd.api.types.is_datetime64_any_dtype(df.index):
+            df.index = pd.to_datetime(df.index)
+
+        # 2. Group by day and calculate the minimum and maximum prices
+        daily_metrics = df.groupby(df.index.date)[spot_col].agg(["min", "max"]).copy()
+
+        # 3. Calculate the daily spread as a measure of fluctuation
+        daily_metrics["spread"] = daily_metrics["max"] - daily_metrics["min"]
+
+        # 4. Filter for days where the price drops at or below the negative threshold
+        # (e.g., below -2.0 ct/kWh)
+        daily_metrics = daily_metrics[daily_metrics["min"] <= neg_threshold].copy()
+
+        # 5. Sort by the largest spread to find the most volatile days
+        top_events = daily_metrics.sort_values(by="spread", ascending=False).head(top_n)
+
+        return top_events
+
+    # top_negative_days = find_volatile_negative_price_events(
+    #     df, spot_col="spotprice", neg_threshold=-0.05, top_n=5
+    # )
+    # print(top_negative_days)
 
     return {
         "hardware_case": hardware_case,
@@ -141,7 +169,7 @@ def main():
     hardware_case = "Standard Household"
 
     # Hier legst du fest, welche Sensitivitäten im Batch-Run durchgerechnet werden sollen
-    sensitivities_to_run = ["Base", "High_Volatility"]
+    sensitivities_to_run = ["Base"]
 
     all_results = {}
 

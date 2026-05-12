@@ -14,6 +14,7 @@ def load_solar(path: str) -> pd.DataFrame:
     # Auf ganze Stunden runden
     df["t"] = df["t"].dt.round("1h")
     df = df.set_index("t")
+    df.index = df.index.tz_localize("UTC")
 
     # Nur benötigte Spalten behalten
     solar = df[["FG_LBERG", "FD_LBERG"]].copy()

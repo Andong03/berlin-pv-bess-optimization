@@ -1,0 +1,10 @@
+--- Baseline 2025 Metrics ---
+Negative Price Hours: 1280 h
+Average Spot Price: 89.32 EUR/MWh
+Average Capture Price: 26.10 EUR/MWh
+Average Capture Rate (Market Value Factor): 29.2 %
+Standard Deviation of Spot Prices: 78.15 EUR/MWh
+Correlation (GHI vs Spotprice): -0.444
+Max Temperature: 37.3 °C on 2025-07-02 17:00
+Total Annual GHI: 1124 kWh/m²
+-----------------------------
