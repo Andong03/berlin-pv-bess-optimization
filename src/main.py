@@ -16,32 +16,30 @@ from data_loading.load_prices import load_prices
 from data_loading.pv_generation import compute_pv_generation
 from data_loading.data_preprocessing import preprocess_data
 
-# Price sensitivity processing (NEU)
+# Price sensitivity processing
 from price_sensitivity import apply_price_sensitivity
 
 # Optimization and calculation files
 from battery_optimization import run_optimization_scenarios
 from kpi_universal import run_kpi_scenarios
 
-# Visualization (NEU - nutzt jetzt die ausgelagerte Datei)
-from visualisations.website import build_website
+# Visualisation (Auskommentiert für Batch-Runs)
+# from visualisations.website import build_website
 
 
 def run_simulation(
     location, hardware_case: str, sensitivity_case: str, use_cache: bool = True
 ) -> dict:
 
-    # 1. Config für dieses Hardware-Setup laden
+    # 1. Config laden
     cfg = cfgmod.get_config(hardware_case)
 
-    # 2. Sensitivitäts-Parameter aus der config.py abrufen
+    # 2. Sensitivitäts-Parameter abrufen
     if sensitivity_case not in cfgmod.SENSITIVITIES:
-        raise KeyError(
-            f"Unknown sensitivity '{sensitivity_case}'. Available: {list(cfgmod.SENSITIVITIES)}"
-        )
+        raise KeyError(f"Unknown sensitivity '{sensitivity_case}'.")
     sens_params = cfgmod.SENSITIVITIES[sensitivity_case]
 
-    # Pfad für die Cache-Datei definieren
+    # Pfad für die Cache-Datei
     cache_dir = "results_cache"
     os.makedirs(cache_dir, exist_ok=True)
     cache_file = os.path.join(
@@ -49,38 +47,32 @@ def run_simulation(
     )
 
     # ==========================================
-    # CACHE CHECK: Daten laden oder neu berechnen
+    # CACHE CHECK
     # ==========================================
     if use_cache and os.path.exists(cache_file):
-        print(f"--- Lade fertiges DataFrame und Ergebnisse aus {cache_file} ---")
+        print(f"--- Lade Cache: {cache_file} ---")
         with open(cache_file, "rb") as f:
             df, results_dict = pickle.load(f)
     else:
-        print(f"--- Starte Daten-Pipeline [{hardware_case} | {sensitivity_case}] ---")
-        # Rohdaten laden und verarbeiten
+        print(f"--- Berechne neu: [{hardware_case} | {sensitivity_case}] ---")
         spotprice = load_prices(cfg["path_spot_prices"])
         demand = load_demand(cfg)
         solar = load_solar(cfg["path_solar"])
         temperature = load_temperature(cfg["path_temperature"])
 
         df = preprocess_data(spotprice, demand, solar, temperature, cfg["year"])
-
-        # PV-Generierung hinzufügen
-        # cfg["pv_enabled"] = True
-        # cfg["battery_enabled"] = True
         df = compute_pv_generation(df, cfg)
 
-        # --- SENSITIVITÄT AUF SPOTPREIS ANWENDEN ---
+        # Sensitivität anwenden
         df["spotprice"] = apply_price_sensitivity(df, cfg, sens_params)
 
     # ==========================================
-    # REGULATION CASES DEFINIEREN
+    # REGULATION CASES
     # ==========================================
     T_aligned = len(df)
     import_fix = np.full(T_aligned, float(cfg.get("power_price_eur_per_kwh", 0.37)))
     export_fix = np.full(T_aligned, float(cfg.get("feed_in_price_eur_per_kwh", 0.0778)))
 
-    # Der veränderte Spotpreis dient als neue Basis
     spot_vector = df["spotprice"].to_numpy(dtype=float)
     x_cent = float(cfg.get("grid_fee_eur_per_kwh", 0.23))
     import_spot_plus_x = spot_vector + x_cent
@@ -93,66 +85,24 @@ def run_simulation(
     }
 
     # ==========================================
-    # OPTIMIERUNG (Nur wenn Cache nicht greift)
+    # OPTIMIERUNG
     # ==========================================
     if not (use_cache and os.path.exists(cache_file)):
-        print("Berechne Optimierung unter den 4 verschiedenen Regulierungen...")
         results_dict = run_optimization_scenarios(df, cfg, regulation_cases)
-
         with open(cache_file, "wb") as f:
             pickle.dump((df, results_dict), f)
-        print(f"--- Daten und Ergebnisse in {cache_file} gespeichert ---")
 
     # ==========================================
-    # FINANZEN (KPIs) AUSWERTEN
+    # KPIs
     # ==========================================
     kpi_summary_list = run_kpi_scenarios(results_dict, cfg, regulation_cases)
     summary_df_full = pd.DataFrame(kpi_summary_list).set_index("Regulation Case")
 
     # ==========================================
-    # VISUALISIERUNGEN (ausgelagert in build_website.py)
+    # VISUALISIERUNGEN (Vorerst deaktiviert)
     # ==========================================
-    scenario_title = f"{hardware_case} | {sensitivity_case}"
-
-    build_website(
-        location=location,
-        summary_df_full=summary_df_full,
-        cfg=cfg,
-        results_dict=results_dict,
-        df=df,
-        scenario_title=scenario_title,
-    )
-
-    def find_volatile_negative_price_events(
-        df, spot_col="spotprice", neg_threshold=-0.02, top_n=10
-    ):
-        """
-        Finds days with highly fluctuating spot prices that also feature
-        significant negative prices.
-        """
-        # 1. Ensure the index is a datetime object
-        if not pd.api.types.is_datetime64_any_dtype(df.index):
-            df.index = pd.to_datetime(df.index)
-
-        # 2. Group by day and calculate the minimum and maximum prices
-        daily_metrics = df.groupby(df.index.date)[spot_col].agg(["min", "max"]).copy()
-
-        # 3. Calculate the daily spread as a measure of fluctuation
-        daily_metrics["spread"] = daily_metrics["max"] - daily_metrics["min"]
-
-        # 4. Filter for days where the price drops at or below the negative threshold
-        # (e.g., below -2.0 ct/kWh)
-        daily_metrics = daily_metrics[daily_metrics["min"] <= neg_threshold].copy()
-
-        # 5. Sort by the largest spread to find the most volatile days
-        top_events = daily_metrics.sort_values(by="spread", ascending=False).head(top_n)
-
-        return top_events
-
-    # top_negative_days = find_volatile_negative_price_events(
-    #     df, spot_col="spotprice", neg_threshold=-0.05, top_n=5
-    # )
-    # print(top_negative_days)
+    # scenario_title = f"{hardware_case} | {sensitivity_case}"
+    # build_website(location=location, summary_df_full=summary_df_full, ...)
 
     return {
         "hardware_case": hardware_case,
@@ -165,19 +115,32 @@ def run_simulation(
 def main():
     t0 = time.perf_counter()
 
-    location = "Berlin"  # Aktuell wird die Location nicht genutzt
+    location = "Berlin"
     hardware_case = "Standard Household"
 
-    # Hier legst du fest, welche Sensitivitäten im Batch-Run durchgerechnet werden sollen
-    sensitivities_to_run = ["Base"]
+    # ====================================================
+    # MODUS-STEUERUNG: Hier bestimmst du, was läuft!
+    # ====================================================
+    run_mode = "standard"  # Für einzelne Runs (z.B. Testen)
+    # run_mode = "1d_sweep"  # Für die Ranges aus config.py
+
+    if run_mode == "standard":
+        sensitivities_to_run = ["Base"]
+    elif run_mode == "1d_sweep":
+        # Holt automatisch alle Keys, die wir in config.py mit "1D_" gebaut haben
+        sensitivities_to_run = [
+            k for k in cfgmod.SENSITIVITIES.keys() if k.startswith("1D_")
+        ]
+
+    print(
+        f"\nStarte Batch-Lauf. Modus: '{run_mode}', Anzahl Runs: {len(sensitivities_to_run)}\n"
+        + "=" * 50
+    )
 
     all_results = {}
 
-    for sens in sensitivities_to_run:
-
-        print(f"STARTE SIMULATION: {hardware_case} | {sens}")
-        # use_cache=True greift sofort auf fertige PKL-Dateien zu,
-        # falls die Kombination aus Hardware + Sensitivität schon mal gerechnet wurde!
+    for i, sens in enumerate(sensitivities_to_run, 1):
+        print(f"[{i}/{len(sensitivities_to_run)}] Bearbeite: {sens}")
         out = run_simulation(location, hardware_case, sens, use_cache=True)
         all_results[sens] = out
 

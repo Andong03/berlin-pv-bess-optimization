@@ -1,3 +1,5 @@
+import numpy as np
+
 # src/config.py
 
 # ==========================================
@@ -65,12 +67,8 @@ HARDWARE_CASES = {
 }
 
 # ==========================================
-# SENSITIVITIES DEFINITION
+# SENSITIVITIES DEFINITION (Manuelle Cases)
 # ==========================================
-# dp = Absolute Preisanpassung (in EUR/kWh, z.B. +0.05 für +5 Cent)
-# alpha = Volatilitätsskalierung (1.0 = normal, 1.5 = 50% mehr Spread)
-# gamma = Kannibalisierungsfaktor (0.0 = keine, 0.3 = 30% Abschlag bei Max. PV)
-
 SENSITIVITIES = {
     "Base": {"dp": 0.0, "alpha": 1.0, "gamma": 0.0},
     "High_Level": {"dp": 0.05, "alpha": 1.0, "gamma": 0.0},
@@ -78,6 +76,54 @@ SENSITIVITIES = {
     "High_Cannibalization": {"dp": 0.0, "alpha": 1.0, "gamma": 0.3},
     "Composite_Future": {"dp": -0.02, "alpha": 1.3, "gamma": 0.2},
 }
+
+# ==========================================
+# 1D SENSITIVITY RANGES (NEU)
+# ==========================================
+SENSITIVITY_1D_RANGES = {
+    # dp: -5 Cent bis +10 Cent in 11 Schritten
+    "dp": {"min": -0.05, "max": 0.10, "steps": 11},
+    # alpha: Normal bis Doppelte Volatilität (200%) in 10 Schritten
+    "alpha": {"min": 1.0, "max": 2.0, "steps": 10},
+    # gamma: Keine bis 50% Kannibalisierung in 6 Schritten
+    "gamma": {"min": 0.0, "max": 0.5, "steps": 6},
+}
+
+
+def generate_1d_sensitivities():
+    """
+    Erstellt die 1D-Szenarien (ceteris paribus). Einer der Parameter
+    variiert über den Range, die anderen bleiben strikt auf ihren Base-Werten.
+    """
+    base_dp = SENSITIVITIES["Base"]["dp"]
+    base_alpha = SENSITIVITIES["Base"]["alpha"]
+    base_gamma = SENSITIVITIES["Base"]["gamma"]
+
+    runs = {}
+
+    # 1. DP Sweep
+    cfg_dp = SENSITIVITY_1D_RANGES["dp"]
+    for val in np.linspace(cfg_dp["min"], cfg_dp["max"], cfg_dp["steps"]):
+        name = f"1D_dp_{val:.3f}_alpha_{base_alpha:.2f}_gamma_{base_gamma:.2f}"
+        runs[name] = {"dp": val, "alpha": base_alpha, "gamma": base_gamma}
+
+    # 2. Alpha Sweep
+    cfg_alpha = SENSITIVITY_1D_RANGES["alpha"]
+    for val in np.linspace(cfg_alpha["min"], cfg_alpha["max"], cfg_alpha["steps"]):
+        name = f"1D_dp_{base_dp:.3f}_alpha_{val:.2f}_gamma_{base_gamma:.2f}"
+        runs[name] = {"dp": base_dp, "alpha": val, "gamma": base_gamma}
+
+    # 3. Gamma Sweep
+    cfg_gamma = SENSITIVITY_1D_RANGES["gamma"]
+    for val in np.linspace(cfg_gamma["min"], cfg_gamma["max"], cfg_gamma["steps"]):
+        name = f"1D_dp_{base_dp:.3f}_alpha_{base_alpha:.2f}_gamma_{val:.2f}"
+        runs[name] = {"dp": base_dp, "alpha": base_alpha, "gamma": val}
+
+    return runs
+
+
+# Hänge die automatisch generierten 1D Runs an das SENSITIVITIES Dictionary an
+SENSITIVITIES.update(generate_1d_sensitivities())
 
 
 # ==========================================
