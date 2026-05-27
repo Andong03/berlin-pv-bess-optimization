@@ -27,7 +27,7 @@ BASE_CONFIG = {
     "gamma_pdc": -0.003,
     "wind_speed_mps": 1.0,
     "capex_eur": 13000.0,
-    "opex_rate": 0.015,
+    "pv_opex_rate": 0.015,
     "feed_in_limit_factor": 0.6,
     # --- Battery Parameters ---
     "batt_capex_per_kwh": 500.0,
@@ -83,10 +83,10 @@ SENSITIVITIES = {
 SENSITIVITY_1D_RANGES = {
     # dp: -5 Cent bis +10 Cent in 11 Schritten
     "dp": {"min": -0.05, "max": 0.10, "steps": 11},
-    # alpha: Normal bis Doppelte Volatilität (200%) in 10 Schritten
-    "alpha": {"min": 1.0, "max": 2.0, "steps": 10},
+    # alpha: Normal bis Doppelte Volatilität (200%) in 16 Schritten
+    "alpha": {"min": 0.5, "max": 2.0, "steps": 16},
     # gamma: Keine bis 50% Kannibalisierung in 6 Schritten
-    "gamma": {"min": 0.0, "max": 0.5, "steps": 6},
+    "gamma": {"min": -0.6, "max": 0.6, "steps": 13},
 }
 
 
@@ -104,19 +104,19 @@ def generate_1d_sensitivities():
     # 1. DP Sweep
     cfg_dp = SENSITIVITY_1D_RANGES["dp"]
     for val in np.linspace(cfg_dp["min"], cfg_dp["max"], cfg_dp["steps"]):
-        name = f"1D_dp_{val:.3f}_alpha_{base_alpha:.2f}_gamma_{base_gamma:.2f}"
+        name = f"Sweep_DP_dp_{val:.3f}_alpha_{base_alpha:.2f}_gamma_{base_gamma:.2f}"
         runs[name] = {"dp": val, "alpha": base_alpha, "gamma": base_gamma}
 
     # 2. Alpha Sweep
     cfg_alpha = SENSITIVITY_1D_RANGES["alpha"]
     for val in np.linspace(cfg_alpha["min"], cfg_alpha["max"], cfg_alpha["steps"]):
-        name = f"1D_dp_{base_dp:.3f}_alpha_{val:.2f}_gamma_{base_gamma:.2f}"
+        name = f"Sweep_Alpha_dp_{base_dp:.3f}_alpha_{val:.2f}_gamma_{base_gamma:.2f}"
         runs[name] = {"dp": base_dp, "alpha": val, "gamma": base_gamma}
 
     # 3. Gamma Sweep
     cfg_gamma = SENSITIVITY_1D_RANGES["gamma"]
     for val in np.linspace(cfg_gamma["min"], cfg_gamma["max"], cfg_gamma["steps"]):
-        name = f"1D_dp_{base_dp:.3f}_alpha_{base_alpha:.2f}_gamma_{val:.2f}"
+        name = f"Sweep_Gamma_dp_{base_dp:.3f}_alpha_{base_alpha:.2f}_gamma_{val:.2f}"
         runs[name] = {"dp": base_dp, "alpha": base_alpha, "gamma": val}
 
     return runs

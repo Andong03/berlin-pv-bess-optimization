@@ -176,6 +176,20 @@ def create_S_F_0_table(
     html_content += row_html(
         "Curtailment Rate (%)", "Curtailment (%)", "{:.1f}", is_bold=True
     )
+    # Hervorgehobene Zeile: Curtailment Rate am Ende
+    html_content += row_html("Welfare (EUR)", "Welfare (EUR)", "{:.1f}", is_bold=False)
+    html_content += row_html(
+        "Simultaneous IO (h)", "Simultaneous IO (h)", "{:.1f}", is_bold=False
+    )
+    html_content += row_html(
+        "Delta NPV (EUR)", "Delta NPV (EUR)", "{:.0f}", is_bold=False
+    )
+    html_content += row_html(
+        "Delta Subsidy Cost (EUR)", "Delta Subsidy Cost (EUR)", "{:.0f}", is_bold=False
+    )
+    html_content += row_html(
+        "Delta Welfare (EUR)", "Delta Welfare (EUR)", "{:.0f}", is_bold=False
+    )
 
     html_content += """    </tbody>
 </table>

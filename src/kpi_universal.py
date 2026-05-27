@@ -23,6 +23,22 @@ def run_kpi_scenarios(results_dict: dict, config: dict, price_scenarios: dict) -
         )
         kpi_list.append(kpi)
 
+    # --- Delta KPIs relative to fixed reference case ---
+    reference = next(
+        (k for k in kpi_list if k["Regulation Case"] == "A: Fixed Reference"), None
+    )
+    if reference is not None:
+        ref_npv = reference["NPV (EUR)"]
+        ref_subsidy = reference["Fiscal Burden (EUR)"]
+        for kpi in kpi_list:
+            kpi["Delta NPV (EUR)"] = round(kpi["NPV (EUR)"] - ref_npv, 0)
+            kpi["Delta Subsidy Cost (EUR)"] = round(
+                kpi["Fiscal Burden (EUR)"] - ref_subsidy, 0
+            )
+            kpi["Delta Welfare (EUR)"] = round(
+                kpi["Welfare (EUR)"] - reference["Welfare (EUR)"], 0
+            )
+
     return kpi_list
 
 
@@ -82,8 +98,7 @@ def compute_kpi_and_npv(
     # Capture Price (CP), Base Price (BP) und Capture Rate (CR)
 
     if E_export > 0 and p_spot.any():
-        # CP = (P_export * p_spot).sum() / E_export
-        CP = ((P_gen - P_curt) * p_spot).sum() / E_gen
+        CP = (P_export * p_spot).sum() / E_export
         BP = p_spot.mean()
         CR = (CP / BP) if BP > 0 else 0.0
     else:
@@ -198,4 +213,39 @@ def compute_kpi_and_npv(
         "Curtailment (%)": round(r_curt * 100, 1),
         "Annual CF (EUR)": round(CF_n, 0),
         "Simultaneous IO (h)": int(simultaneous_io_hours),
+        "Welfare (EUR)": round(NPV - S_total, 0),
     }
+
+
+# def add_delta_kpis(all_results: dict) -> dict:
+#     """
+#     Adds Delta KPIs to each kpi_full DataFrame in all_results.
+#     Deltas are computed relative to 'A: Fixed Reference' within
+#     the same sensitivity run.
+#     """
+#     DELTA_COLUMNS = {
+#         "NPV (EUR)": "Delta NPV (EUR)",
+#         "Fiscal Burden (EUR)": "Delta Subsidy Cost (EUR)",
+#         "Welfare (EUR)": "Delta Welfare (EUR)",
+#     }
+
+#     for sens_case, result in all_results.items():
+#         df = result["kpi_full"]
+
+#         if "A: Fixed Reference" not in df.index:
+#             print(
+#                 f"Warning: 'A: Fixed Reference' not found in {sens_case}, skipping deltas."
+#             )
+#             continue
+
+#         ref_row = df.loc["A: Fixed Reference"]
+
+#         for source_col, delta_col in DELTA_COLUMNS.items():
+#             if source_col in df.columns:
+#                 df[delta_col] = (df[source_col] - ref_row[source_col]).round(0)
+#             else:
+#                 print(f"Warning: '{source_col}' not found in {sens_case}, skipping.")
+
+#         result["kpi_full"] = df
+
+#     return all_results

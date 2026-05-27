@@ -133,18 +133,92 @@ def export_to_dwd_format(combined_df: pd.DataFrame, out_dir: str):
     print(f"✅ Temperatur im DWD-Format exportiert: {path_temp}")
     print(f"✅ Solar im DWD-Format exportiert: {path_solar}")
 
+    import sys
+
+
+import os
+import pandas as pd
+
+import config as cfgmod
+from main import run_simulation
+
+
+import sys
+import os
+import pandas as pd
+import numpy as np
+
+# Pfad anpassen, um src-Module zu laden
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+import config as cfgmod
+from main import run_simulation
+
+
+def analyze_simultaneous_flows(hardware_case="Standard Household"):
+    """
+    Analysiert alle 1D-Sweep-Szenarien auf gleichzeitigen Stromimport und -export.
+    Nutzt ausschließlich die Sweep-Daten aus dem Cache.
+    """
+    print(f"Starte Analyse für: {hardware_case}")
+
+    # Die Spaltennamen müssen mit denen aus deiner battery_optimization.py übereinstimmen.
+    # Üblich sind 'P_grid_import' und 'P_grid_export' oder 'P_import'/'P_export'.
+    # Ich verwende hier Platzhalter, bitte ggf. anpassen:
+    COL_IMPORT = "grid_import"  # Beispiel: 'P_grid_import' oder 'P_import'
+    COL_EXPORT = "grid_export"  # Beispiel: 'P_grid_export' oder 'P_export'
+    EPSILON = 1e-4  # Toleranz für numerisches Rauschen des Solvers
+
+    results = []
+
+    # Filter: Nur Szenarien, die mit "Sweep_" beginnen (die 1D-Ranges aus config.py)
+    sweep_keys = [k for k in cfgmod.SENSITIVITIES.keys() if k.startswith("Sweep_")]
+
+    if not sweep_keys:
+        print("Keine Sweep-Szenarien in config.SENSITIVITIES gefunden!")
+        return
+
+    for i, sens_key in enumerate(sweep_keys, 1):
+        print(f"[{i}/{len(sweep_keys)}] Lade Szenario: {sens_key}")
+
+        # Aufruf exakt nach Signatur in main.py: (location, hardware_case, sensitivity_case, use_cache)
+        try:
+            out = run_simulation("Berlin", hardware_case, sens_key, use_cache=True)
+
+            timeseries_dict = out["timeseries_battery"]
+            row_data = {"Scenario": sens_key}
+
+            # Über die 4 Regulations-Fälle (A, B, C, D) iterieren
+            for reg_case, df_ts in timeseries_dict.items():
+                if COL_IMPORT in df_ts.columns and COL_EXPORT in df_ts.columns:
+                    # Zähle Stunden, in denen beides > 0 ist
+                    mask = (df_ts[COL_IMPORT] > EPSILON) & (df_ts[COL_EXPORT] > EPSILON)
+                    sim_hours = mask.sum()
+                    row_data[reg_case] = sim_hours
+                else:
+                    row_data[reg_case] = "N/A"  # Spalten nicht gefunden
+
+            results.append(row_data)
+
+        except Exception as e:
+            print(f"Fehler beim Laden von {sens_key}: {e}")
+
+    # Tabelle erstellen und anzeigen
+    df_table = pd.DataFrame(results)
+    if not df_table.empty:
+        df_table.set_index("Scenario", inplace=True)
+        print("\n" + "=" * 60)
+        print("STUNDEN MIT GLEICHZEITIGEM IMPORT & EXPORT")
+        print("=" * 60)
+        print(df_table.to_string())
+        print("=" * 60)
+    return df_table
+
 
 # --- AUFRUF ---
 if __name__ == "__main__":
     # Wir tun so, als hättest du die San Francisco Daten gerade als 'final_data' vorliegen
 
-    final_data = pd.read_csv(
-        "data/san_francisco_2005_2024_combined.csv",
-        index_col=0,
-        parse_dates=True,
-    )
-
-    OUTPUT_FOLDER = "data/San Francisco_DWD_Mock"
-    export_to_dwd_format(final_data, OUTPUT_FOLDER)
+    analyze_simultaneous_flows()
 
     pass

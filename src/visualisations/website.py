@@ -14,6 +14,8 @@ from visualisations.ssi_payback import create_ssi_payback_table
 from visualisations.battery_kpi_table import create_battery_kpi_table
 from visualisations.the72h_SoC import create_72h_dispatch_plot
 from visualisations.system_perspective import create_market_subsidy_table
+from visualisations.sens_iday_price import create_sensitivity_comparison_dashboard
+from visualisations.social_welfare import create_welfare_chart
 
 
 def build_website(
@@ -60,9 +62,13 @@ def build_website(
         results_dict, summary_df_full, df, "2025-10-14 00:00", "positive_p.html"
     )
     create_market_subsidy_table(summary_df_full)
+    create_sensitivity_comparison_dashboard(df, cfg)
+    create_welfare_chart(summary_df_full)
 
     # 2. Definiere die Dateien, die ins Master-Dashboard eingebunden werden sollen
     my_plots = [
+        "Welfare_Chart.html",
+        "Sensitivity_Comparison.html",
         "S_F_0_results.html",
         "System_Config.html",
         "Baseline_2025.html",
